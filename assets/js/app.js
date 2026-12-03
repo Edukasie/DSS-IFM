@@ -10,6 +10,8 @@
   const passwordInput = document.getElementById('password');
   let authToken = sessionStorage.getItem('dss_token') || '';
   let currentUser = null;
+  // Jembatan untuk modul lain (export PDF).
+  window.DSSApp = { apiRequest: (...a) => apiRequest(...a), apiBase, token: () => authToken, user: () => currentUser };
   let editingSuggestionId = null;
   const pageNames = {
     dashboard: ['Dashboard', 'Pantau aktivitas suggestion dan proses improvement Maintenance.'],
@@ -610,6 +612,10 @@
         body.innerHTML = suggestionRows.map(row => {
           const status = String(row.status || 'DRAFT').toLowerCase();
           const contributors = Array.isArray(row.contributors) ? row.contributors : [];
+          const isAdmin = currentUser?.role === 'ADMIN';
+          const canManage = isAdmin || Number(row.submitted_by) === Number(currentUser?.id);
+          const canEdit = canManage && ['DRAFT','REVISION_REQUESTED'].includes(row.status);
+          const canDelete = isAdmin || (canManage && row.status === 'DRAFT');
           return `<tr>
             <td><b>${escapeHtml(row.ss_number || '—')}</b><small>${escapeHtml(row.created_at || '')}</small></td>
             <td><b>${escapeHtml(row.title)}</b><small>${escapeHtml(row.department_name || 'Maintenance')}</small></td>
@@ -619,8 +625,9 @@
             <td><span class="suggestion-status status-${escapeHtml(status)}">${escapeHtml(row.status || 'DRAFT')}</span></td>
             <td><div class="ss-row-actions">
               <button type="button" class="ss-action-btn" data-detail="${Number(row.id)}">Detail</button>
-              ${['DRAFT','REVISION_REQUESTED'].includes(row.status) && (currentUser?.role === 'ADMIN' || Number(row.submitted_by) === Number(currentUser?.id))
-                ? `<button type="button" class="ss-action-btn" data-edit="${Number(row.id)}">Edit</button>${row.status === 'DRAFT' ? `<button type="button" class="ss-action-btn danger" data-delete="${Number(row.id)}">Hapus</button>` : ''}` : ''}
+              <button type="button" class="ss-action-btn pdf" data-export="${Number(row.id)}" title="Export ke dokumen A4 (PDF)">PDF</button>
+              ${canEdit ? `<button type="button" class="ss-action-btn" data-edit="${Number(row.id)}">Edit</button>` : ''}
+              ${canDelete ? `<button type="button" class="ss-action-btn danger" data-delete="${Number(row.id)}">Hapus</button>` : ''}
             </div></td>
           </tr>`;
         }).join('');
@@ -854,11 +861,19 @@
 
   async function deleteSuggestion(id) {
     const row = suggestionRows.find(x => Number(x.id) === Number(id));
-    if (!row || row.status !== 'DRAFT') return;
-    if (!confirm(`Hapus Draft ${row.ss_number} (${row.title}) beserta detail dan lampirannya? Tindakan ini tidak dapat dibatalkan.`)) return;
+    if (!row) return;
+    const isAdmin = currentUser?.role === 'ADMIN';
+    if (row.status !== 'DRAFT' && !isAdmin) return;
+    if (row.status === 'DRAFT') {
+      if (!confirm(`Hapus Draft ${row.ss_number} (${row.title}) beserta detail dan lampirannya? Tindakan ini tidak dapat dibatalkan.`)) return;
+    } else {
+      const typed = prompt(`Suggestion ${row.ss_number} berstatus ${row.status}.\nMenghapus akan menghilangkan data, lampiran, dan riwayat approval secara permanen.\n\nKetik nomor SS untuk konfirmasi:`);
+      if (typed === null) return;
+      if (typed.trim() !== String(row.ss_number)) { alert('Nomor SS tidak cocok. Penghapusan dibatalkan.'); return; }
+    }
     try {
       const result = await apiRequest(`/suggestions/${id}`, authToken, { method: 'DELETE' });
-      alert(result.message || 'Draft berhasil dihapus.');
+      alert(result.message || 'Suggestion berhasil dihapus.');
       await loadSuggestions();
     } catch (error) { alert(error.message); }
   }
@@ -901,35 +916,62 @@
     }
   }
 
+  const APPROVAL_LEVELS = [['LEADER', 'KaSie'], ['SUPERVISOR', 'Supervisor'], ['MANAGER', 'Manager']];
+  const approvalLevelLabel = level => (APPROVAL_LEVELS.find(x => x[0] === level) || [level, level])[1];
+  const APPROVAL_DECISION_LABEL = { PENDING: 'Menunggu', WAITING: 'Belum giliran', APPROVED: 'Disetujui', REVISION: 'Revisi', REJECTED: 'Ditolak', SKIPPED: 'Dilewati' };
+
   function updateApprovalEmployeeOptions() {
     const deptId = Number(document.getElementById('approvalDepartmentSelect').value);
     const level = document.getElementById('approvalLevelSelect').value;
     const employee = document.getElementById('approvalUserSelect');
+    // Boleh banyak approver per level: sembunyikan yang sudah ditugaskan di level ini.
+    const taken = new Set((approvalAssignmentData.assignments || [])
+      .filter(x => Number(x.department_id) === deptId && x.approval_level === level)
+      .map(x => Number(x.user_id)));
     const eligible = approvalAssignmentData.employees.filter(person =>
       Number(person.department_id) === deptId &&
-      (person.role === level || person.role === 'ADMIN')
+      (person.role === level || person.role === 'ADMIN') &&
+      !taken.has(Number(person.id))
     );
     employee.innerHTML = eligible.length
       ? eligible.map(person => `<option value="${person.id}">${escapeHtml(person.full_name)} · ${escapeHtml(person.role === 'LEADER' ? 'KaSie' : person.role)}</option>`).join('')
-      : '<option value="">Tidak ada karyawan dengan role sesuai di departemen ini</option>';
+      : '<option value="">Tidak ada kandidat tersisa untuk level ini</option>';
     employee.disabled = eligible.length === 0;
     document.getElementById('saveApprovalAssignment').disabled = eligible.length === 0;
   }
 
   async function loadApprovalAssignments() {
+    const list = document.getElementById('approvalAssignmentList');
     try {
       const result = await apiRequest('/approvals/assignments', authToken);
       approvalAssignmentData = result.data || approvalAssignmentData;
       const dept = document.getElementById('approvalDepartmentSelect');
+      const keepDept = dept.value;
       dept.innerHTML = approvalAssignmentData.departments.length
         ? approvalAssignmentData.departments.map(x => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')
         : '<option value="">Belum ada departemen aktif</option>';
+      if (keepDept) dept.value = keepDept;
       updateApprovalEmployeeOptions();
-      document.getElementById('approvalAssignmentList').innerHTML = approvalAssignmentData.assignments.length
-        ? approvalAssignmentData.assignments.map(x => `<div class="approval-assignment-chip"><b>${escapeHtml(x.department_name)}</b><span>${escapeHtml(x.approval_label)}: ${escapeHtml(x.full_name)}</span></div>`).join('')
-        : '<p class="muted">Belum ada approver yang ditetapkan.</p>';
+      const byKey = {};
+      (approvalAssignmentData.assignments || []).forEach(x => {
+        const key = `${x.department_id}:${x.approval_level}`;
+        (byKey[key] = byKey[key] || []).push(x);
+      });
+      list.innerHTML = approvalAssignmentData.departments.length
+        ? approvalAssignmentData.departments.map(d => `
+          <div class="approval-assign-group">
+            <h4>${escapeHtml(d.name)}</h4>
+            <div class="approval-assign-levels">${APPROVAL_LEVELS.map(([level, label]) => {
+              const items = byKey[`${d.id}:${level}`] || [];
+              return `<div class="approval-assign-level ${items.length ? '' : 'is-empty'}">
+                <span class="approval-assign-title">${label}<em>${items.length ? `${items.length} approver · salah satu cukup` : 'belum ada approver'}</em></span>
+                <div class="approval-assign-people">${items.map(x => `<span class="approver-chip">${escapeHtml(x.full_name)}<button type="button" class="approver-remove" data-remove-approver data-dept="${Number(x.department_id)}" data-level="${escapeHtml(x.approval_level)}" data-user="${Number(x.user_id)}" aria-label="Hapus ${escapeHtml(x.full_name)}" title="Hapus">×</button></span>`).join('')}</div>
+              </div>`;
+            }).join('')}</div>
+          </div>`).join('')
+        : '<p class="muted">Belum ada departemen aktif.</p>';
     } catch (error) {
-      document.getElementById('approvalAssignmentList').textContent = error.message;
+      list.textContent = error.message;
     }
   }
 
@@ -944,8 +986,22 @@
       return;
     }
     try {
-      const result = await apiRequest('/approvals/assignments', authToken, { method: 'PUT', body: JSON.stringify(payload) });
-      alert(result.message || 'Penugasan tersimpan.');
+      // POST = menambah approver (banyak per level). Backend lama memakai PUT yang menimpa satu approver.
+      const result = await apiRequest('/approvals/assignments', authToken, { method: 'POST', body: JSON.stringify(payload) });
+      alert(result.message || 'Approver ditambahkan.');
+      await loadApprovalAssignments();
+    } catch (error) {
+      alert(/404|405|not allowed|not found/i.test(error.message)
+        ? 'Server belum mendukung banyak approver per level (butuh pembaruan backend, lihat docs/WORKFLOW-DSS.md).'
+        : error.message);
+    }
+  }
+
+  async function removeApprovalAssignment(button) {
+    if (!confirm('Hapus approver ini dari tahap tersebut?')) return;
+    const params = new URLSearchParams({ department_id: button.dataset.dept, approval_level: button.dataset.level, user_id: button.dataset.user });
+    try {
+      await apiRequest('/approvals/assignments?' + params.toString(), authToken, { method: 'DELETE' });
       await loadApprovalAssignments();
     } catch (error) { alert(error.message); }
   }
@@ -965,12 +1021,19 @@
     document.getElementById('approvalAttachmentList').innerHTML = '';
     approvalAttachmentUrls.forEach(url => URL.revokeObjectURL(url));
     approvalAttachmentUrls = [];
-    const stages = ['LEADER','SUPERVISOR','MANAGER'];
+    // Tahap: pakai row.stages dari server bila ada. Jika pengusul KaSie, tahap KaSie berstatus Dilewati.
     const stageRows = approvalRows.filter(x => Number(x.submission_id) === Number(submissionId));
-    document.getElementById('approvalWorkflow').innerHTML = stages.map(level => {
+    const skipLeader = row.submitter_role === 'LEADER' || stageRows.some(x => x.skip_leader);
+    const stages = Array.isArray(row.stages) && row.stages.length ? row.stages : APPROVAL_LEVELS.map(([level]) => {
       const item = stageRows.find(x => x.approval_level === level);
-      const label = level === 'LEADER' ? 'KaSie' : level === 'SUPERVISOR' ? 'Supervisor' : 'Manager';
-      return `<div class="approval-stage"><b>${label}</b><span>${escapeHtml(item?.decision || 'PENDING')}</span><small>${escapeHtml(item?.note || 'Belum ada catatan')}</small></div>`;
+      if (level === 'LEADER' && skipLeader) return { level, decision: 'SKIPPED', note: 'Pengusul adalah KaSie, langsung ke Supervisor' };
+      return { level, decision: item?.decision || 'PENDING', note: item?.note, decided_by_name: item?.decided_by_name, approvers: item?.approvers };
+    });
+    document.getElementById('approvalWorkflow').innerHTML = stages.map(st => {
+      const decision = String(st.decision || 'PENDING').toUpperCase();
+      const names = (st.approvers || []).map(a => (a && a.full_name) || a).filter(Boolean);
+      const who = st.decided_by_name ? `Oleh: ${st.decided_by_name}` : (decision === 'PENDING' && names.length ? `Salah satu dari: ${names.join(', ')}` : '');
+      return `<div class="approval-stage stage-${decision.toLowerCase()}"><b>${approvalLevelLabel(st.level)}</b><span>${escapeHtml(APPROVAL_DECISION_LABEL[decision] || decision)}</span>${who ? `<small>${escapeHtml(who)}</small>` : ''}<small>${escapeHtml(st.note || (decision === 'SKIPPED' ? 'Dilewati' : 'Belum ada catatan'))}</small></div>`;
     }).join('');
     document.getElementById('approvalDecisionModal').hidden = false;
 
@@ -1352,6 +1415,10 @@
 
   document.getElementById('refreshApprovalsButton').addEventListener('click', loadApprovals);
   document.getElementById('saveApprovalAssignment').addEventListener('click', saveApprovalAssignment);
+  document.getElementById('approvalAssignmentList').addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-approver]');
+    if (button) removeApprovalAssignment(button);
+  });
   document.getElementById('approvalDepartmentSelect').addEventListener('change', updateApprovalEmployeeOptions);
   document.getElementById('approvalLevelSelect').addEventListener('change', updateApprovalEmployeeOptions);
   document.getElementById('approvalTableBody').addEventListener('click', event => {
@@ -1379,6 +1446,12 @@
   suggestionEl('suggestionAfterFiles').addEventListener('change', () => previewFiles('suggestionAfterFiles', 'suggestionAfterPreview'));
   suggestionEl('suggestionTableBody').addEventListener('click', event => {
     const detail = event.target.closest('[data-detail]'), edit = event.target.closest('[data-edit]'), del = event.target.closest('[data-delete]');
+    const exp = event.target.closest('[data-export]');
+    if (exp && window.DSSExport) {
+      const label = exp.textContent; exp.disabled = true; exp.textContent = '…';
+      Promise.resolve(window.DSSExport.openPdf(Number(exp.dataset.export))).finally(() => { exp.disabled = false; exp.textContent = label; });
+      return;
+    }
     if (detail) openSuggestionDetail(Number(detail.dataset.detail));
     if (edit) editSuggestion(Number(edit.dataset.edit));
     if (del) deleteSuggestion(Number(del.dataset.delete));
