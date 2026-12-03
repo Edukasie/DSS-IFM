@@ -625,6 +625,7 @@
             <td><span class="suggestion-status status-${escapeHtml(status)}">${escapeHtml(row.status || 'DRAFT')}</span></td>
             <td><div class="ss-row-actions">
               <button type="button" class="ss-action-btn" data-detail="${Number(row.id)}">Detail</button>
+              <button type="button" class="ss-action-btn" data-export-pdf="${Number(row.id)}">Export PDF</button>
               <button type="button" class="ss-action-btn pdf" data-export="${Number(row.id)}" title="Export ke dokumen A4 (PDF)">PDF</button>
               ${canEdit ? `<button type="button" class="ss-action-btn" data-edit="${Number(row.id)}">Edit</button>` : ''}
               ${canDelete ? `<button type="button" class="ss-action-btn danger" data-delete="${Number(row.id)}">Hapus</button>` : ''}
@@ -859,6 +860,19 @@
     } catch (error) { suggestionMessage(error.message, true); }
   }
 
+  async function downloadSuggestionPdf(id) {
+    const button = suggestionEl('suggestionTableBody').querySelector('[data-export-pdf="' + id + '"]');
+    const original = button?.textContent || 'Export PDF';
+    if (button) { button.disabled = true; button.textContent = 'Menyiapkan...'; }
+    try {
+      const response = await fetch(apiBase + '/reports/suggestions/' + id + '.pdf', { headers: { Authorization: 'Bearer ' + authToken } });
+      if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new Error(payload.message || 'Export PDF suggestion gagal.'); }
+      const blob = await response.blob(); const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href = url; link.download = 'DSS-Suggestion-' + id + '.pdf';
+      document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { alert(error.message); }
+    finally { if (button) { button.disabled = false; button.textContent = original; } }
+  }
   async function deleteSuggestion(id) {
     const row = suggestionRows.find(x => Number(x.id) === Number(id));
     if (!row) return;
@@ -1445,7 +1459,7 @@
   suggestionEl('suggestionBeforeFiles').addEventListener('change', () => previewFiles('suggestionBeforeFiles', 'suggestionBeforePreview'));
   suggestionEl('suggestionAfterFiles').addEventListener('change', () => previewFiles('suggestionAfterFiles', 'suggestionAfterPreview'));
   suggestionEl('suggestionTableBody').addEventListener('click', event => {
-    const detail = event.target.closest('[data-detail]'), edit = event.target.closest('[data-edit]'), del = event.target.closest('[data-delete]');
+    const detail = event.target.closest('[data-detail]'), edit = event.target.closest('[data-edit]'), del = event.target.closest('[data-delete]'), pdf = event.target.closest('[data-export-pdf]');
     const exp = event.target.closest('[data-export]');
     if (exp && window.DSSExport) {
       const label = exp.textContent; exp.disabled = true; exp.textContent = '…';
@@ -1455,6 +1469,7 @@
     if (detail) openSuggestionDetail(Number(detail.dataset.detail));
     if (edit) editSuggestion(Number(edit.dataset.edit));
     if (del) deleteSuggestion(Number(del.dataset.delete));
+    if (pdf) downloadSuggestionPdf(Number(pdf.dataset.exportPdf));
   });
   const closeSuggestionDetail = () => { suggestionEl('suggestionDetailModal').hidden = true; releaseSuggestionDetailUrls(); };
   suggestionEl('closeSuggestionDetail').addEventListener('click', closeSuggestionDetail);
