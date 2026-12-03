@@ -123,9 +123,9 @@
             <article class="panel workflow-panel">
               <div class="panel-heading"><div><h3>Alur Approval</h3><p>Tahapan persetujuan suggestion</p></div><span class="pill">3 TAHAP</span></div>
               <div class="workflow">
-                <div class="workflow-step"><span class="step-number">01</span><div><b>Kasie</b><small>Review awal suggestion</small></div><span class="step-arrow">→</span></div>
-                <div class="workflow-step"><span class="step-number">02</span><div><b>Supervisor</b><small>Evaluasi dan validasi</small></div><span class="step-arrow">→</span></div>
-                <div class="workflow-step"><span class="step-number">03</span><div><b>Manager</b><small>Persetujuan akhir</small></div><span class="step-check">✓</span></div>
+                <div class="workflow-step"><span class="step-number">01</span><div><b>KaSie</b><small>Review awal · dilewati jika pengusul KaSie</small></div><span class="step-arrow">→</span></div>
+                <div class="workflow-step"><span class="step-number">02</span><div><b>Supervisor</b><small>Evaluasi dan validasi · salah satu cukup</small></div><span class="step-arrow">→</span></div>
+                <div class="workflow-step"><span class="step-number">03</span><div><b>Manager</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
               </div>
             </article>
             <article class="panel quick-panel">
@@ -406,7 +406,7 @@
             <div>
               <span class="eyebrow">WORKFLOW PERSETUJUAN</span>
               <h2>Approval Sumbang Saran</h2>
-              <p>Urutan persetujuan: KaSie → Supervisor → Manager.</p>
+              <p>Urutan: KaSie → Supervisor → Manager. Jika pengusul KaSie, langsung ke Supervisor. Di tiap tahap, salah satu approver cukup.</p>
             </div>
             <button id="refreshApprovalsButton" class="secondary-btn" type="button">↻ Refresh</button>
           </div>
@@ -415,7 +415,7 @@
             <div class="employee-table-heading">
               <div>
                 <h3>Pengaturan Approver Departemen</h3>
-                <p>Admin menetapkan satu approver aktif untuk setiap tahap di setiap departemen.</p>
+                <p>Satu tahap boleh memiliki beberapa approver. Salah satu approver cukup untuk meloloskan tahap.</p>
               </div>
             </div>
             <div class="approval-assignment-form">
@@ -428,7 +428,7 @@
                 </select>
               </label>
               <label>Approver<select id="approvalUserSelect"></select></label>
-              <button id="saveApprovalAssignment" class="primary-btn" type="button">Simpan Penugasan</button>
+              <button id="saveApprovalAssignment" class="primary-btn" type="button">Tambah Approver</button>
             </div>
             <div id="approvalAssignmentList" class="approval-assignment-list"></div>
           </div>
@@ -583,6 +583,7 @@
   <script src="assets/js/config.js"></script>
   <script src="assets/js/app.js"></script>
   <script src="assets/js/dashboard-fx.js" defer></script>
+  <script src="assets/js/suggestion-export.js" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js'));
