@@ -204,5 +204,20 @@ ${others.length ? `<div style="font-size:8pt;margin-top:1.5mm">Lampiran lain: ${
     }
   }
 
+  // Pastikan hanya ada satu tombol export per baris: buang tombol export/cetak lain yang bukan milik modul ini.
+  function tidyRowButtons() {
+    const tbody = document.getElementById('suggestionTableBody');
+    if (!tbody) return;
+    tbody.querySelectorAll('tr > td:last-child').forEach(cell => {
+      cell.querySelectorAll('button, a').forEach(el => {
+        if (el.hasAttribute('data-export')) { if (el.textContent.trim() === 'PDF') el.textContent = 'Export PDF'; return; }
+        if (el.matches('[data-detail], [data-edit], [data-delete]')) return;
+        if (/export|pdf|cetak|print/i.test(el.textContent)) el.remove();
+      });
+    });
+  }
+  const tbodyEl = document.getElementById('suggestionTableBody');
+  if (tbodyEl) { new MutationObserver(tidyRowButtons).observe(tbodyEl, { childList: true, subtree: true }); tidyRowButtons(); }
+
   window.DSSExport = { openPdf, buildHtml, loadData };
 })();

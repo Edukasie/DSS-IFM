@@ -1,6 +1,6 @@
-// DSS Service Worker — v37
+// DSS Service Worker — v38
 // Network-first for app code; cache-first for static assets.
-const CACHE_NAME = 'dss-app-v37';
+const CACHE_NAME = 'dss-app-v38';
 const APP_SHELL = new URL('./index.html', self.registration.scope).toString();
 const PRECACHE_FILES = [
   './',
