@@ -965,7 +965,7 @@
               const items = byKey[`${d.id}:${level}`] || [];
               return `<div class="approval-assign-level ${items.length ? '' : 'is-empty'}">
                 <span class="approval-assign-title">${label}<em>${items.length ? `${items.length} approver · salah satu cukup` : 'belum ada approver'}</em></span>
-                <div class="approval-assign-people">${items.map(x => `<span class="approver-chip">${escapeHtml(x.full_name)}<button type="button" class="approver-remove" data-remove-approver data-assignment-id="${Number(x.id)}" aria-label="Hapus ${escapeHtml(x.full_name)}" title="Hapus">×</button></span>`).join('')}</div>
+                <div class="approval-assign-people">${items.map(x => `<span class="approver-chip">${escapeHtml(x.full_name)}<button type="button" class="approver-remove" data-remove-approver data-dept="${Number(x.department_id)}" data-level="${escapeHtml(x.approval_level)}" data-user="${Number(x.user_id)}" aria-label="Hapus ${escapeHtml(x.full_name)}" title="Hapus">×</button></span>`).join('')}</div>
               </div>`;
             }).join('')}</div>
           </div>`).join('')
@@ -986,8 +986,8 @@
       return;
     }
     try {
-      // Backend v34 memakai PUT sebagai operasi tambah/reactivate satu approver.
-      const result = await apiRequest('/approvals/assignments', authToken, { method: 'PUT', body: JSON.stringify(payload) });
+      // POST = menambah approver (banyak per level). Backend lama memakai PUT yang menimpa satu approver.
+      const result = await apiRequest('/approvals/assignments', authToken, { method: 'POST', body: JSON.stringify(payload) });
       alert(result.message || 'Approver ditambahkan.');
       await loadApprovalAssignments();
     } catch (error) {
@@ -999,11 +999,9 @@
 
   async function removeApprovalAssignment(button) {
     if (!confirm('Hapus approver ini dari tahap tersebut?')) return;
-    const assignmentId = Number(button.dataset.assignmentId);
-    if (!assignmentId) { alert('ID penugasan approver tidak ditemukan. Muat ulang halaman.'); return; }
+    const params = new URLSearchParams({ department_id: button.dataset.dept, approval_level: button.dataset.level, user_id: button.dataset.user });
     try {
-      // Backend v34 menghapus berdasarkan ID penugasan.
-      await apiRequest('/approvals/assignments/' + assignmentId, authToken, { method: 'DELETE' });
+      await apiRequest('/approvals/assignments?' + params.toString(), authToken, { method: 'DELETE' });
       await loadApprovalAssignments();
     } catch (error) { alert(error.message); }
   }
