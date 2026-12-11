@@ -1743,3 +1743,16 @@ body.auth-pending #dashboardView {
 .ss-action-btn.pdf:hover{background:#0b6f60;color:#fff;border-color:#0b6f60}
 .ss-action-btn:disabled{opacity:.6;cursor:wait}
 .ss-row-actions{flex-wrap:wrap}
+
+
+/* Explicit approval routing settings */
+.approval-routing-form{grid-template-columns:repeat(5,minmax(0,1fr));align-items:end}
+.approval-routing-form label{min-width:0}
+.approval-routing-form select{width:100%;min-width:0}
+.approval-routing-row{display:grid;grid-template-columns:170px minmax(0,1fr) 130px;gap:12px;align-items:center;padding:11px 13px;border:1px solid #e3eaf1;border-radius:10px;background:#fff}
+.approval-routing-row+.approval-routing-row{margin-top:8px}
+.approval-routing-kind{font-size:12px;font-weight:700;color:#53657b}
+.approval-routing-relation{font-size:13px;color:#1d344a;overflow-wrap:anywhere}
+.approval-routing-row small{font-size:11px;color:#7b8ba1;text-align:right}
+@media(max-width:900px){.approval-routing-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.approval-routing-form{grid-template-columns:1fr}.approval-routing-row{grid-template-columns:1fr;gap:5px}.approval-routing-row small{text-align:left}}
