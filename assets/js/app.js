@@ -880,7 +880,7 @@
 
   let approvalRows = [];
   let activeApprovalId = null;
-  let approvalAssignmentData = { departments: [], employees: [], assignments: [] };
+  let approvalAssignmentData = { departments: [], people: [], assignments: [] };
 
   async function loadApprovals() {
     const state = document.getElementById('approvalLoadState');
@@ -920,30 +920,50 @@
   const approvalLevelLabel = level => (APPROVAL_LEVELS.find(x => x[0] === level) || [level, level])[1];
   const APPROVAL_DECISION_LABEL = { PENDING: 'Menunggu', WAITING: 'Belum giliran', APPROVED: 'Disetujui', REVISION: 'Revisi', REJECTED: 'Ditolak', SKIPPED: 'Dilewati' };
 
+  const ROUTING_TYPES = [
+    ['EMPLOYEE_KASIE', 'Employee → KaSie'],
+    ['KASIE_SUPERVISOR', 'KaSie → Supervisor'],
+    ['GLOBAL_MANAGER', 'Manager Global (semua departemen)']
+  ];
+
   function updateApprovalEmployeeOptions() {
+    const type = document.getElementById('approvalRoutingTypeSelect').value;
+    const deptWrap = document.getElementById('approvalDepartmentWrap');
+    const sourceWrap = document.getElementById('approvalRoutingSourceWrap');
+    const sourceSelect = document.getElementById('approvalRoutingSourceSelect');
+    const targetSelect = document.getElementById('approvalRoutingTargetSelect');
     const deptId = Number(document.getElementById('approvalDepartmentSelect').value);
-    const level = document.getElementById('approvalLevelSelect').value;
-    const employee = document.getElementById('approvalUserSelect');
-    // Boleh banyak approver per level: sembunyikan yang sudah ditugaskan di level ini.
-    const taken = new Set((approvalAssignmentData.assignments || [])
-      .filter(x => Number(x.department_id) === deptId && x.approval_level === level)
-      .map(x => Number(x.user_id)));
-    const eligible = approvalAssignmentData.employees.filter(person =>
-      Number(person.department_id) === deptId &&
-      (person.role === level || person.role === 'ADMIN') &&
-      !taken.has(Number(person.id))
-    );
-    employee.innerHTML = eligible.length
-      ? eligible.map(person => `<option value="${person.id}">${escapeHtml(person.full_name)} · ${escapeHtml(person.role === 'LEADER' ? 'KaSie' : person.role)}</option>`).join('')
-      : '<option value="">Tidak ada kandidat tersisa untuk level ini</option>';
-    employee.disabled = eligible.length === 0;
-    document.getElementById('saveApprovalAssignment').disabled = eligible.length === 0;
+    const people = approvalAssignmentData.people || [];
+    const scoped = type === 'GLOBAL_MANAGER'
+      ? people
+      : people.filter(person => Number(person.department_id) === deptId);
+    const sourceRole = type === 'EMPLOYEE_KASIE' ? 'EMPLOYEE' : 'LEADER';
+    const targetRole = type === 'EMPLOYEE_KASIE' ? 'LEADER'
+      : type === 'KASIE_SUPERVISOR' ? 'SUPERVISOR' : 'MANAGER';
+    const sourceLabel = type === 'EMPLOYEE_KASIE' ? 'Pilih Employee'
+      : 'Pilih KaSie';
+    deptWrap.hidden = type === 'GLOBAL_MANAGER';
+    sourceWrap.hidden = type === 'GLOBAL_MANAGER';
+    sourceSelect.innerHTML = type === 'GLOBAL_MANAGER'
+      ? '<option value="">Tidak diperlukan</option>'
+      : (scoped.filter(p => p.role === sourceRole).length
+        ? scoped.filter(p => p.role === sourceRole).map(p =>
+            `<option value="${p.id}">${escapeHtml(p.full_name)} · ${escapeHtml(p.employee_id || '')}</option>`).join('')
+        : `<option value="">Tidak ada ${sourceLabel.toLowerCase()} aktif</option>`);
+    const targets = scoped.filter(p => p.role === targetRole);
+    targetSelect.innerHTML = targets.length
+      ? targets.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)} · ${escapeHtml(p.employee_id || '')}</option>`).join('')
+      : '<option value="">Tidak ada kandidat tujuan aktif</option>';
+    sourceSelect.disabled = type === 'GLOBAL_MANAGER' || !scoped.some(p => p.role === sourceRole);
+    targetSelect.disabled = targets.length === 0;
+    document.getElementById('saveApprovalAssignment').disabled =
+      targets.length === 0 || (type !== 'GLOBAL_MANAGER' && sourceSelect.disabled);
   }
 
   async function loadApprovalAssignments() {
     const list = document.getElementById('approvalAssignmentList');
     try {
-      const result = await apiRequest('/approvals/assignments', authToken);
+      const result = await apiRequest('/approvals/routing', authToken);
       approvalAssignmentData = result.data || approvalAssignmentData;
       const dept = document.getElementById('approvalDepartmentSelect');
       const keepDept = dept.value;
@@ -952,58 +972,47 @@
         : '<option value="">Belum ada departemen aktif</option>';
       if (keepDept) dept.value = keepDept;
       updateApprovalEmployeeOptions();
-      const byKey = {};
-      (approvalAssignmentData.assignments || []).forEach(x => {
-        const key = `${x.department_id}:${x.approval_level}`;
-        (byKey[key] = byKey[key] || []).push(x);
-      });
-      list.innerHTML = approvalAssignmentData.departments.length
-        ? approvalAssignmentData.departments.map(d => `
-          <div class="approval-assign-group">
-            <h4>${escapeHtml(d.name)}</h4>
-            <div class="approval-assign-levels">${APPROVAL_LEVELS.map(([level, label]) => {
-              const items = byKey[`${d.id}:${level}`] || [];
-              return `<div class="approval-assign-level ${items.length ? '' : 'is-empty'}">
-                <span class="approval-assign-title">${label}<em>${items.length ? `${items.length} approver · salah satu cukup` : 'belum ada approver'}</em></span>
-                <div class="approval-assign-people">${items.map(x => `<span class="approver-chip">${escapeHtml(x.full_name)}<button type="button" class="approver-remove" data-remove-approver data-assignment-id="${Number(x.id)}" aria-label="Hapus ${escapeHtml(x.full_name)}" title="Hapus">×</button></span>`).join('')}</div>
-              </div>`;
-            }).join('')}</div>
-          </div>`).join('')
-        : '<p class="muted">Belum ada departemen aktif.</p>';
+      const assignments = approvalAssignmentData.assignments || [];
+      list.innerHTML = assignments.length
+        ? assignments.map(x => {
+            const label = x.assignment_type === 'EMPLOYEE_KASIE'
+              ? 'Employee → KaSie'
+              : x.assignment_type === 'KASIE_SUPERVISOR'
+                ? 'KaSie → Supervisor'
+                : 'Manager Global';
+            const relation = x.assignment_type === 'GLOBAL_MANAGER'
+              ? `<b>Semua departemen</b> → ${escapeHtml(x.target_name)}`
+              : `${escapeHtml(x.source_name || '—')} → <b>${escapeHtml(x.target_name)}</b>`;
+            return `<div class="approval-routing-row">
+              <span class="approval-routing-kind">${label}</span>
+              <span class="approval-routing-relation">${relation}</span>
+              <small>${escapeHtml(x.department_name || 'Global')}</small>
+            </div>`;
+          }).join('')
+        : '<p class="muted">Belum ada jalur approval yang ditetapkan.</p>';
     } catch (error) {
       list.textContent = error.message;
     }
   }
 
   async function saveApprovalAssignment() {
+    const type = document.getElementById('approvalRoutingTypeSelect').value;
     const payload = {
-      department_id: Number(document.getElementById('approvalDepartmentSelect').value),
-      approval_level: document.getElementById('approvalLevelSelect').value,
-      user_id: Number(document.getElementById('approvalUserSelect').value)
+      assignment_type: type,
+      target_user_id: Number(document.getElementById('approvalRoutingTargetSelect').value)
     };
-    if (!payload.department_id || !payload.user_id || !payload.approval_level) {
-      alert('Pilih departemen dan approver dengan role yang sesuai terlebih dahulu.');
+    if (type !== 'GLOBAL_MANAGER') {
+      payload.source_user_id = Number(document.getElementById('approvalRoutingSourceSelect').value);
+    }
+    if (!payload.target_user_id || (type !== 'GLOBAL_MANAGER' && !payload.source_user_id)) {
+      alert('Pilih sumber dan tujuan penugasan terlebih dahulu.');
       return;
     }
     try {
-      // Backend v34 memakai PUT sebagai operasi tambah/reactivate satu approver.
-      const result = await apiRequest('/approvals/assignments', authToken, { method: 'PUT', body: JSON.stringify(payload) });
-      alert(result.message || 'Approver ditambahkan.');
-      await loadApprovalAssignments();
-    } catch (error) {
-      alert(/404|405|not allowed|not found/i.test(error.message)
-        ? 'Server belum mendukung banyak approver per level (butuh pembaruan backend, lihat docs/WORKFLOW-DSS.md).'
-        : error.message);
-    }
-  }
-
-  async function removeApprovalAssignment(button) {
-    if (!confirm('Hapus approver ini dari tahap tersebut?')) return;
-    const assignmentId = Number(button.dataset.assignmentId);
-    if (!assignmentId) { alert('ID penugasan approver tidak ditemukan. Muat ulang halaman.'); return; }
-    try {
-      // Backend v34 menghapus berdasarkan ID penugasan.
-      await apiRequest('/approvals/assignments/' + assignmentId, authToken, { method: 'DELETE' });
+      const result = await apiRequest('/approvals/routing', authToken, {
+        method: 'PUT', body: JSON.stringify(payload)
+      });
+      alert(result.message || 'Jalur approval berhasil disimpan.');
       await loadApprovalAssignments();
     } catch (error) { alert(error.message); }
   }
@@ -1417,12 +1426,8 @@
 
   document.getElementById('refreshApprovalsButton').addEventListener('click', loadApprovals);
   document.getElementById('saveApprovalAssignment').addEventListener('click', saveApprovalAssignment);
-  document.getElementById('approvalAssignmentList').addEventListener('click', event => {
-    const button = event.target.closest('[data-remove-approver]');
-    if (button) removeApprovalAssignment(button);
-  });
   document.getElementById('approvalDepartmentSelect').addEventListener('change', updateApprovalEmployeeOptions);
-  document.getElementById('approvalLevelSelect').addEventListener('change', updateApprovalEmployeeOptions);
+  document.getElementById('approvalRoutingTypeSelect').addEventListener('change', updateApprovalEmployeeOptions);
   document.getElementById('approvalTableBody').addEventListener('click', event => {
     const button = event.target.closest('[data-approval]');
     if (button) openApprovalDecision(Number(button.dataset.approval));

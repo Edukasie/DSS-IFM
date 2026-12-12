@@ -414,21 +414,22 @@
           <div id="approvalAssignmentPanel" class="panel approval-assignment" hidden>
             <div class="employee-table-heading">
               <div>
-                <h3>Pengaturan Approver Departemen</h3>
-                <p>Satu tahap boleh memiliki beberapa approver. Salah satu approver cukup untuk meloloskan tahap.</p>
+                <h3>Pengaturan Jalur Approval</h3>
+                <p>Setiap Employee memiliki satu KaSie, setiap KaSie memiliki satu Supervisor, dan satu Manager menangani seluruh departemen. Mengganti pilihan akan menonaktifkan relasi sebelumnya tanpa mengubah histori approval.</p>
               </div>
             </div>
-            <div class="approval-assignment-form">
-              <label>Departemen<select id="approvalDepartmentSelect"></select></label>
-              <label>Level
-                <select id="approvalLevelSelect">
-                  <option value="LEADER">KaSie</option>
-                  <option value="SUPERVISOR">Supervisor</option>
-                  <option value="MANAGER">Manager</option>
+            <div class="approval-assignment-form approval-routing-form">
+              <label id="approvalDepartmentWrap">Departemen<select id="approvalDepartmentSelect"></select></label>
+              <label>Jenis Penugasan
+                <select id="approvalRoutingTypeSelect">
+                  <option value="EMPLOYEE_KASIE">Employee → KaSie</option>
+                  <option value="KASIE_SUPERVISOR">KaSie → Supervisor</option>
+                  <option value="GLOBAL_MANAGER">Manager Global (semua departemen)</option>
                 </select>
               </label>
-              <label>Approver<select id="approvalUserSelect"></select></label>
-              <button id="saveApprovalAssignment" class="primary-btn" type="button">Tambah Approver</button>
+              <label id="approvalRoutingSourceWrap">Sumber<select id="approvalRoutingSourceSelect"></select></label>
+              <label>Tujuan<select id="approvalRoutingTargetSelect"></select></label>
+              <button id="saveApprovalAssignment" class="primary-btn" type="button">Simpan Penugasan</button>
             </div>
             <div id="approvalAssignmentList" class="approval-assignment-list"></div>
           </div>
