@@ -119,6 +119,21 @@
             <article class="stat-card"><div class="stat-top"><span>Ditolak</span><span class="stat-icon red">×</span></div><strong>—</strong><small>Menunggu integrasi data</small></article>
           </div>
 
+          
+          <article class="panel recent-suggestions-panel">
+            <div class="panel-heading recent-suggestions-heading">
+              <div><h3>Aktivitas Suggestion Terbaru</h3><p>5 pengajuan terbaru yang dapat Anda akses.</p></div>
+              <button id="recentSuggestionsViewAll" class="secondary-btn" type="button" data-page="suggestions">Lihat Semua <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="table-wrap recent-suggestions-wrap">
+              <table class="employee-table recent-suggestions-table">
+                <thead><tr><th>NOMOR SS</th><th>JUDUL IMPROVEMENT</th><th>PENGUSUL</th><th>DEPARTEMEN</th><th>TANGGAL</th><th>STATUS</th><th>AKSI</th></tr></thead>
+                <tbody id="recentSuggestionsBody"><tr><td colspan="7" class="table-empty">Memuat aktivitas suggestion...</td></tr></tbody>
+              </table>
+            </div>
+            <div id="recentSuggestionsState" class="recent-suggestions-state" role="status" aria-live="polite">Memuat data...</div>
+          </article>
+
           <div class="content-grid">
             <article class="panel workflow-panel">
               <div class="panel-heading"><div><h3>Alur Approval</h3><p>Tahapan persetujuan suggestion</p></div><span class="pill">3 TAHAP</span></div>
