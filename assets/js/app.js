@@ -76,6 +76,7 @@
     if (page === 'dashboard' && authToken) {
       if (currentUser?.role === 'ADMIN') loadDashboard(authToken);
       else document.querySelectorAll('.stats-grid .stat-card small').forEach(note => { note.textContent = 'Statistik lengkap khusus Admin'; });
+      loadRecentSuggestions(authToken);
     }
     document.querySelectorAll('.nav-link').forEach(btn =>
       btn.classList.toggle('active', btn.dataset.page === page)
@@ -173,6 +174,58 @@
     }
   }
 
+
+  async function loadRecentSuggestions(token) {
+    const body = document.getElementById('recentSuggestionsBody');
+    const state = document.getElementById('recentSuggestionsState');
+    if (!body || !state) return;
+    body.innerHTML = '<tr><td colspan="7" class="table-empty">Memuat aktivitas suggestion...</td></tr>';
+    state.textContent = 'Memuat data...';
+    try {
+      // Reuse the permission-scoped suggestion list; the dashboard must not widen access.
+      const result = await apiRequest('/suggestions', token);
+      const rows = (Array.isArray(result.data) ? result.data : [])
+        .filter(row => String(row.status || '').toUpperCase() !== 'DRAFT')
+        .slice(0, 5);
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="7" class="table-empty">Belum ada suggestion yang sudah diajukan.</td></tr>';
+        state.textContent = 'Aktivitas akan muncul setelah Employee mengirimkan suggestion.';
+        return;
+      }
+      const statusLabels = {
+        SUBMITTED: 'Diajukan',
+        WAITING_KASIE: 'Menunggu KaSie',
+        WAITING_SUPERVISOR: 'Menunggu Supervisor',
+        WAITING_MANAGER: 'Menunggu Manager',
+        APPROVED_FINAL: 'Disetujui',
+        REJECTED: 'Ditolak',
+        NEEDS_REVISION: 'Perlu Revisi',
+        REVISION_REQUESTED: 'Perlu Revisi'
+      };
+      const formatDate = value => {
+        if (!value) return '—';
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+      };
+      body.innerHTML = rows.map(row => {
+        const status = String(row.status || '').toUpperCase();
+        const label = statusLabels[status] || status.replaceAll('_', ' ');
+        return `<tr>
+          <td><b>${escapeHtml(row.ss_number || '—')}</b></td>
+          <td><b>${escapeHtml(row.title || 'Tanpa judul')}</b></td>
+          <td>${escapeHtml(row.submitter_name || '—')}</td>
+          <td>${escapeHtml(row.department_name || '—')}</td>
+          <td>${escapeHtml(formatDate(row.submitted_at || row.created_at))}</td>
+          <td><span class="suggestion-status status-${escapeHtml(status)}">${escapeHtml(label)}</span></td>
+          <td><button type="button" class="ss-action-btn" data-recent-detail="${Number(row.id)}">Detail</button></td>
+        </tr>`;
+      }).join('');
+      state.textContent = `Menampilkan ${rows.length} dari aktivitas terbaru yang dapat Anda akses.`;
+    } catch (error) {
+      body.innerHTML = `<tr><td colspan="7" class="table-empty">${escapeHtml(error.message || 'Gagal memuat aktivitas.')}</td></tr>`;
+      state.textContent = 'Aktivitas suggestion gagal dimuat.';
+    }
+  }
 
   const employeeState = { rows: [], editingId: null };
   const employeeEl = id => document.getElementById(id);
@@ -1335,11 +1388,7 @@
     if (departmentNav) departmentNav.hidden = user.role !== 'ADMIN';
 
     setView('dashboard');
-    if (user.role === 'ADMIN') {
-      openPage('dashboard');
-    } else {
-      openPage('suggestions');
-    }
+    openPage('dashboard');
   }
 
   form.addEventListener('submit', async event => {
@@ -1464,7 +1513,11 @@
   suggestionEl('addIndicatorButton').addEventListener('click', () => addIndicatorRow());
   suggestionEl('suggestionBeforeFiles').addEventListener('change', () => previewFiles('suggestionBeforeFiles', 'suggestionBeforePreview'));
   suggestionEl('suggestionAfterFiles').addEventListener('change', () => previewFiles('suggestionAfterFiles', 'suggestionAfterPreview'));
-  suggestionEl('suggestionTableBody').addEventListener('click', event => {
+  document.getElementById('recentSuggestionsBody').addEventListener('click', event => {
+    const button = event.target.closest('[data-recent-detail]');
+    if (button) openSuggestionDetail(Number(button.dataset.recentDetail));
+  });
+    suggestionEl('suggestionTableBody').addEventListener('click', event => {
     const detail = event.target.closest('[data-detail]'), edit = event.target.closest('[data-edit]'), del = event.target.closest('[data-delete]');
     const exp = event.target.closest('[data-export]');
     if (exp && window.DSSExport) {
