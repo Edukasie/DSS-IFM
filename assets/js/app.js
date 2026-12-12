@@ -799,6 +799,18 @@
         apiRequest(`/suggestions/${id}/attachments`, authToken)
       ]);
       const s = main.data || {}, d = detail.data || {}, attachments = attachmentResult.data || [];
+      // Refresh the signed-in user's approval permissions before rendering decision controls.
+      let canProcessApproval = false;
+      try {
+        const approvalResult = await apiRequest('/approvals', authToken);
+        approvalRows = approvalResult.data || [];
+        canProcessApproval = approvalRows.some(row =>
+          Number(row.submission_id) === Number(id) && row.can_decide === true
+        );
+      } catch (permissionError) {
+        // Detail remains readable even if the approval list is temporarily unavailable.
+        canProcessApproval = false;
+      }
       const photos = [];
       for (const file of attachments) {
         const response = await fetch(`${apiBase}/suggestions/${id}/attachments/${file.id}/file`, { headers: { Authorization: `Bearer ${authToken}` } });
@@ -824,7 +836,8 @@
           <div><small>Proses sesudah</small><p>${escapeHtml(d.work_process_after || '—')}</p></div>
         </div></section>
         <section class="ss-detail-section"><h3>Aspek SS</h3><div>${(d.aspects || []).map(a => `<span class="ss-detail-aspect">${escapeHtml(a)}</span>`).join('') || '—'}</div></section>
-        <section class="ss-detail-section"><h3>Perbandingan hasil / dampak</h3><div class="ss-indicator-wrap"><table class="ss-indicator-table"><thead><tr><th>Indikator</th><th>Satuan</th><th>Sebelum</th><th>Sesudah</th><th>Selisih</th><th>PIC</th><th>Tanggal</th><th>Catatan</th></tr></thead><tbody>${(d.indicators || []).map(x => `<tr>${['indicator_name','unit','before_value','after_value','saving_value','pic','measured_at','notes'].map(k => `<td>${escapeHtml(x[k] ?? '—')}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">Belum ada indikator</td></tr>'}</tbody></table></div></section>`;
+        <section class="ss-detail-section"><h3>Perbandingan hasil / dampak</h3><div class="ss-indicator-wrap"><table class="ss-indicator-table"><thead><tr><th>Indikator</th><th>Satuan</th><th>Sebelum</th><th>Sesudah</th><th>Selisih</th><th>PIC</th><th>Tanggal</th><th>Catatan</th></tr></thead><tbody>${(d.indicators || []).map(x => `<tr>${['indicator_name','unit','before_value','after_value','saving_value','pic','measured_at','notes'].map(k => `<td>${escapeHtml(x[k] ?? '—')}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">Belum ada indikator</td></tr>'}</tbody></table></div></section>
+        ${canProcessApproval ? `<section class="ss-detail-section ss-detail-approval-actions"><h3>Keputusan Approval</h3><p>Anda memiliki tugas approval aktif untuk tahap ini.</p><button type="button" class="primary-btn" data-detail-approval="${Number(id)}">Proses Approval</button></section>` : ''}`;
     } catch (error) { body.innerHTML = `<p class="form-message">${escapeHtml(error.message)}</p>`; }
   }
 
@@ -1467,6 +1480,13 @@
   suggestionEl('closeSuggestionDetail').addEventListener('click', closeSuggestionDetail);
   suggestionEl('closeSuggestionDetailBottom').addEventListener('click', closeSuggestionDetail);
   suggestionEl('suggestionDetailModal').addEventListener('click', event => { if (event.target === suggestionEl('suggestionDetailModal')) closeSuggestionDetail(); });
+  suggestionEl('suggestionDetailBody').addEventListener('click', async event => {
+    const action = event.target.closest('[data-detail-approval]');
+    if (!action) return;
+    const submissionId = Number(action.dataset.detailApproval);
+    closeSuggestionDetail();
+    await openApprovalDecision(submissionId);
+  });
   suggestionEl('suggestionSearchButton').addEventListener('click', loadSuggestions);
   suggestionEl('suggestionSearch').addEventListener('keydown', event => {
     if (event.key === 'Enter') loadSuggestions();
