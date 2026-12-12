@@ -74,8 +74,7 @@
     if (page === 'approvals' && authToken) loadApprovals();
     if ((page === 'dashboard' || page === 'kpi') && authToken) loadKpi();
     if (page === 'dashboard' && authToken) {
-      if (currentUser?.role === 'ADMIN') loadDashboard(authToken);
-      else document.querySelectorAll('.stats-grid .stat-card small').forEach(note => { note.textContent = 'Statistik lengkap khusus Admin'; });
+      loadDashboard(authToken);
       loadRecentSuggestions(authToken);
     }
     document.querySelectorAll('.nav-link').forEach(btn =>
@@ -120,7 +119,7 @@
     });
 
     try {
-      const result = await apiRequest('/admin/dashboard', token);
+      const result = await apiRequest('/dashboard/summary', token);
       const data = result.data || {};
       const values = [
         ['Total Suggestion', data.total_suggestion ?? 0, 'Seluruh suggestion terdaftar'],
@@ -159,7 +158,7 @@
       if (notice) {
         notice.querySelector('b').textContent = 'Dashboard terhubung';
         notice.querySelector('p').textContent =
-          'Statistik berhasil dimuat langsung dari database DSS.';
+          'Ringkasan menampilkan data sesuai cakupan hak akses: ' + (data.scope || 'akun Anda') + '.';
       }
     } catch (error) {
       cards.forEach(card => {
