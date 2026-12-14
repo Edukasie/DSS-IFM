@@ -80,6 +80,7 @@
     if (page === 'dashboard' && authToken) {
       loadDashboard(authToken);
       loadRecentSuggestions(authToken);
+      loadWorkflowOverview();
     }
     document.querySelectorAll('.nav-link').forEach(btn =>
       btn.classList.toggle('active', btn.dataset.page === page)
@@ -109,6 +110,26 @@
       throw new Error(data.message || 'Permintaan ke server gagal.');
     }
     return data;
+  }
+
+  async function loadWorkflowOverview() {
+    try {
+      const result = await apiRequest('/approvals/workflow', authToken);
+      const managerEnabled = Boolean(result.data?.manager_final_enabled);
+      const count = document.getElementById('workflowStageCount');
+      const managerStep = document.getElementById('workflowManagerStep');
+      const supervisorNote = document.getElementById('workflowSupervisorNote');
+      const supervisorCheck = document.getElementById('workflowSupervisorCheck');
+      if (count) count.textContent = managerEnabled ? '3 TAHAP' : '2 TAHAP';
+      if (managerStep) managerStep.hidden = !managerEnabled;
+      if (supervisorNote) supervisorNote.textContent = managerEnabled
+        ? 'Review & diteruskan ke Manager · salah satu cukup'
+        : 'Persetujuan akhir · salah satu cukup';
+      if (supervisorCheck) supervisorCheck.hidden = managerEnabled;
+    } catch (error) {
+      const note = document.getElementById('workflowSupervisorNote');
+      if (note) note.textContent = 'Alur mengikuti konfigurasi Admin';
+    }
   }
 
   async function loadDashboard(token) {
