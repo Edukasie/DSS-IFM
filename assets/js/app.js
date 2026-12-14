@@ -437,9 +437,9 @@
         method: 'PUT',
         body: JSON.stringify({ manager_final_enabled: enabled })
       });
+      await loadWorkflowSettings();
       message.textContent = result.message || 'Pengaturan workflow berhasil disimpan.';
       message.style.color = '#16836b';
-      await loadWorkflowSettings();
     } catch (error) {
       message.textContent = error.message;
       message.style.color = '#b45309';
