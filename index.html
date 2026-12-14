@@ -137,10 +137,11 @@
 
           <div class="content-grid">
             <article class="panel workflow-panel">
-              <div class="panel-heading"><div><h3>Alur Approval</h3><p>Alur persetujuan untuk SS baru</p></div><span class="pill">2 TAHAP</span></div>
+              <div class="panel-heading"><div><h3>Alur Approval</h3><p>Alur persetujuan untuk SS baru</p></div><span class="pill" id="workflowStageCount">2 TAHAP</span></div>
               <div class="workflow">
                 <div class="workflow-step"><span class="step-number">01</span><div><b>KaSie</b><small>Review awal · dilewati jika pengusul KaSie</small></div><span class="step-arrow">→</span></div>
-                <div class="workflow-step"><span class="step-number">02</span><div><b>Supervisor</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
+                <div class="workflow-step" id="workflowSupervisorStep"><span class="step-number">02</span><div><b>Supervisor</b><small id="workflowSupervisorNote">Persetujuan akhir · salah satu cukup</small></div><span class="step-check" id="workflowSupervisorCheck">✓</span></div>
+                <div class="workflow-step" id="workflowManagerStep" hidden><span class="step-number">03</span><div><b>Manager</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
               </div>
             </article>
             <article class="panel quick-panel">
