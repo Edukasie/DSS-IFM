@@ -19,7 +19,8 @@
     approvals: ['Approval', 'Alur persetujuan KaSie, Supervisor, dan Manager.'],
     kpi: ['KPI Suggestion', 'Pantau poin kontribusi dan ranking improvement karyawan.'],
     employees: ['Data Karyawan', 'Kelola akun dan hak akses pengguna DSS.'],
-    departments: ['Departemen', 'Kelola unit atau departemen yang menggunakan DSS.']
+    departments: ['Departemen', 'Kelola unit atau departemen yang menggunakan DSS.'],
+    workflow: ['Pengaturan Workflow', 'Atur tahap persetujuan akhir untuk pengajuan SS baru.']
   };
 
   function showMessage(text, ok = false) {
@@ -45,7 +46,7 @@
   }
 
   function openPage(page) {
-    if ((page === 'employees' || page === 'departments') && currentUser?.role !== 'ADMIN') {
+    if ((page === 'employees' || page === 'departments' || page === 'workflow') && currentUser?.role !== 'ADMIN') {
       page = 'suggestions';
     }
     const info = pageNames[page] || pageNames.dashboard;
@@ -61,8 +62,10 @@
     if (kpiPage) kpiPage.hidden = page !== 'dashboard' && page !== 'kpi';
     const departmentsPage = document.getElementById('departmentsPage');
     if (departmentsPage) departmentsPage.hidden = page !== 'departments';
+    const workflowPage = document.getElementById('workflowPage');
+    if (workflowPage) workflowPage.hidden = page !== 'workflow';
     document.getElementById('placeholderPage').hidden =
-      page === 'dashboard' || page === 'kpi' || page === 'employees' || page === 'suggestions' || page === 'approvals' || page === 'departments';
+      page === 'dashboard' || page === 'kpi' || page === 'employees' || page === 'suggestions' || page === 'approvals' || page === 'departments' || page === 'workflow';
     document.getElementById('placeholderTitle').textContent = info[0];
     document.getElementById('placeholderDescription').textContent =
       'Modul ' + info[0] + ' akan diaktifkan setelah API dan alur datanya selesai dibuat.';
@@ -70,6 +73,7 @@
       loadDepartments().then(loadEmployees);
     }
     if (page === 'departments' && authToken && currentUser?.role === 'ADMIN') loadDepartments();
+    if (page === 'workflow' && authToken && currentUser?.role === 'ADMIN') loadWorkflowSettings();
     if (page === 'suggestions' && authToken) loadSuggestions();
     if (page === 'approvals' && authToken) loadApprovals();
     if ((page === 'dashboard' || page === 'kpi') && authToken) loadKpi();
@@ -364,6 +368,63 @@
       departmentEl('departmentLoadState').textContent = result.message || 'Status departemen diperbarui';
     } catch (error) {
       alert(error.message);
+    }
+  }
+
+  async function loadWorkflowSettings() {
+    const state = document.getElementById('workflowLoadState');
+    const select = document.getElementById('workflowModeSelect');
+    const message = document.getElementById('workflowMessage');
+    if (!state || !select || !message) return;
+    state.textContent = 'Memuat pengaturan...';
+    message.textContent = '';
+    try {
+      const result = await apiRequest('/admin/workflow-settings', authToken);
+      const data = result.data || {};
+      select.value = String(Boolean(data.manager_final_enabled));
+      document.getElementById('workflowModeTitle').textContent = data.manager_final_enabled
+        ? 'Manager sebagai persetujuan akhir'
+        : 'Supervisor sebagai persetujuan akhir';
+      document.getElementById('workflowModeDescription').textContent = data.manager_final_enabled
+        ? 'SS baru akan melewati KaSie → Supervisor → Manager. KPI diberikan setelah Manager menyetujui.'
+        : 'SS baru akan melewati KaSie → Supervisor. Supervisor menjadi tahap final.';
+      const managerInfo = document.getElementById('workflowManagerInfo');
+      managerInfo.textContent = data.manager
+        ? 'Manager aktif: ' + data.manager.full_name + ' (' + data.manager.employee_id + ')'
+        : 'Belum ada penugasan Global Manager aktif. Aktifkan penugasan Manager terlebih dahulu.';
+      state.textContent = 'Pengaturan berhasil dimuat';
+    } catch (error) {
+      state.textContent = 'Gagal memuat pengaturan';
+      message.textContent = error.message;
+      message.style.color = '#b45309';
+    }
+  }
+
+  async function saveWorkflowSettings() {
+    const button = document.getElementById('saveWorkflowModeButton');
+    const select = document.getElementById('workflowModeSelect');
+    const message = document.getElementById('workflowMessage');
+    const enabled = select.value === 'true';
+    if (!confirm(enabled
+      ? 'Aktifkan Manager sebagai persetujuan akhir untuk SS yang disubmit setelah ini?'
+      : 'Nonaktifkan tahap Manager untuk SS yang disubmit setelah ini?')) return;
+    button.disabled = true;
+    button.textContent = 'Menyimpan...';
+    message.textContent = '';
+    try {
+      const result = await apiRequest('/admin/workflow-settings', authToken, {
+        method: 'PUT',
+        body: JSON.stringify({ manager_final_enabled: enabled })
+      });
+      message.textContent = result.message || 'Pengaturan workflow berhasil disimpan.';
+      message.style.color = '#16836b';
+      await loadWorkflowSettings();
+    } catch (error) {
+      message.textContent = error.message;
+      message.style.color = '#b45309';
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Simpan Pengaturan Workflow';
     }
   }
 
@@ -1383,8 +1444,10 @@
 
     const employeeNav = document.querySelector('[data-page="employees"]');
     const departmentNav = document.querySelector('[data-page="departments"]');
+    const workflowNav = document.querySelector('[data-page="workflow"]');
     if (employeeNav) employeeNav.hidden = user.role !== 'ADMIN';
     if (departmentNav) departmentNav.hidden = user.role !== 'ADMIN';
+    if (workflowNav) workflowNav.hidden = user.role !== 'ADMIN';
 
     setView('dashboard');
     openPage('dashboard');
@@ -1452,6 +1515,8 @@
     if (toggle) toggleEmployee(Number(toggle.dataset.toggle), toggle.dataset.active === 'true');
   });
 
+
+  document.getElementById('saveWorkflowModeButton')?.addEventListener('click', saveWorkflowSettings);
 
   departmentEl('addDepartmentButton').addEventListener('click', () => openDepartmentModal());
   departmentEl('closeDepartmentModal').addEventListener('click', closeDepartmentModal);
