@@ -136,11 +136,10 @@
 
           <div class="content-grid">
             <article class="panel workflow-panel">
-              <div class="panel-heading"><div><h3>Alur Approval</h3><p>Tahapan persetujuan suggestion</p></div><span class="pill">3 TAHAP</span></div>
+              <div class="panel-heading"><div><h3>Alur Approval</h3><p>Alur persetujuan untuk SS baru</p></div><span class="pill">2 TAHAP</span></div>
               <div class="workflow">
                 <div class="workflow-step"><span class="step-number">01</span><div><b>KaSie</b><small>Review awal · dilewati jika pengusul KaSie</small></div><span class="step-arrow">→</span></div>
-                <div class="workflow-step"><span class="step-number">02</span><div><b>Supervisor</b><small>Evaluasi dan validasi · salah satu cukup</small></div><span class="step-arrow">→</span></div>
-                <div class="workflow-step"><span class="step-number">03</span><div><b>Manager</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
+                <div class="workflow-step"><span class="step-number">02</span><div><b>Supervisor</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
               </div>
             </article>
             <article class="panel quick-panel">
@@ -421,7 +420,7 @@
             <div>
               <span class="eyebrow">WORKFLOW PERSETUJUAN</span>
               <h2>Approval Sumbang Saran</h2>
-              <p>Urutan: KaSie → Supervisor → Manager. Jika pengusul KaSie, langsung ke Supervisor. Di tiap tahap, salah satu approver cukup.</p>
+              <p>SS baru: KaSie → Supervisor. Jika pengusul KaSie, langsung ke Supervisor. Persetujuan Supervisor menjadi tahap akhir. SS lama yang sudah menunggu Manager tetap mengikuti jalur sebelumnya.</p>
             </div>
             <button id="refreshApprovalsButton" class="secondary-btn" type="button">↻ Refresh</button>
           </div>
@@ -430,7 +429,7 @@
             <div class="employee-table-heading">
               <div>
                 <h3>Pengaturan Jalur Approval</h3>
-                <p>Setiap Employee memiliki satu KaSie, setiap KaSie memiliki satu Supervisor, dan satu Manager menangani seluruh departemen. Mengganti pilihan akan menonaktifkan relasi sebelumnya tanpa mengubah histori approval.</p>
+                <p>Setiap Employee memiliki satu KaSie dan setiap KaSie memiliki satu Supervisor. Penugasan Manager Global dipertahankan hanya untuk kompatibilitas SS lama. Mengganti pilihan akan menonaktifkan relasi sebelumnya tanpa mengubah histori approval.</p>
               </div>
             </div>
             <div class="approval-assignment-form approval-routing-form">
