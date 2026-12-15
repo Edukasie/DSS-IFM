@@ -496,6 +496,33 @@
               <div id="approvalAttachmentList" class="approval-attachment-list"></div>
             </section>
             <div class="approval-workflow" id="approvalWorkflow"></div>
+            <section id="approvalKpiAssessment" class="approval-kpi-assessment" hidden>
+              <div class="approval-kpi-heading">
+                <div><b>Penilaian KPI Improvement</b><p>Wajib diisi Supervisor sebelum menyetujui SS.</p></div>
+                <strong id="approvalKpiTotal">0,00 / 10 poin</strong>
+              </div>
+              <div class="employee-form-grid approval-kpi-score-grid">
+                <label>Dampak improvement · maks. 5
+                  <input id="approvalKpiImpact" type="number" min="0" max="5" step="0.1" value="0">
+                  <small>Safety, Quality, Delivery, Cost, Productivity, dan aspek terkait.</small>
+                </label>
+                <label>Kesulitan & usaha · maks. 3
+                  <input id="approvalKpiEffort" type="number" min="0" max="3" step="0.1" value="0">
+                  <small>Tingkat tantangan dan usaha implementasi.</small>
+                </label>
+                <label>Keberlanjutan · maks. 2
+                  <input id="approvalKpiSustainability" type="number" min="0" max="2" step="0.1" value="0">
+                  <small>Kemampuan improvement dipertahankan.</small>
+                </label>
+              </div>
+              <div class="approval-kpi-members">
+                <div><b>Pembagian kontribusi anggota</b><small>Total persentase harus 100%.</small></div>
+                <div id="approvalKpiMembers"></div>
+              </div>
+              <label class="approval-note-label">Alasan penilaian KPI
+                <textarea id="approvalKpiNote" rows="2" maxlength="3000" placeholder="Jelaskan dasar penilaian dan pembagian kontribusi..."></textarea>
+              </label>
+            </section>
             <label class="approval-note-label">
               Catatan keputusan
               <textarea id="approvalDecisionNote" rows="4" maxlength="3000" placeholder="Wajib diisi untuk revisi atau penolakan"></textarea>
