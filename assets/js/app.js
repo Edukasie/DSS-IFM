@@ -1143,16 +1143,12 @@
         const members = [...participants.values()].sort((a, b) =>
           Number(b.isSubmitter) - Number(a.isSubmitter) || a.name.localeCompare(b.name)
         );
-        const baseShare = members.length ? Math.floor(10000 / members.length) / 100 : 0;
-        let allocated = 0;
-        document.getElementById('approvalKpiMembers').innerHTML = members.map((person, index) => {
-          const share = index === members.length - 1 ? Math.round((100 - allocated) * 100) / 100 : baseShare;
-          allocated = Math.round((allocated + share) * 100) / 100;
+        document.getElementById('approvalKpiMembers').innerHTML = members.map(person => {
           return '<div class="approval-kpi-member-row"><div><b>' + escapeHtml(person.name) +
             '</b><small>' + escapeHtml(person.employeeId || (person.isSubmitter ? 'Pengusul' : 'Kontributor')) +
             (person.isSubmitter ? ' · Pengusul' : '') +
             '</small></div><label><span>Kontribusi (%)</span><input class="approval-kpi-share" data-user-id="' +
-            person.id + '" type="number" min="0" max="100" step="0.01" value="' + share.toFixed(2) + '"></label></div>';
+            person.id + '" type="number" min="0" max="100" step="0.01" value="0.00"></label></div>';
         }).join('') || '<p class="muted">Data anggota SS tidak ditemukan.</p>';
         document.getElementById('approvalKpiImpact').value = '0';
         document.getElementById('approvalKpiEffort').value = '0';
