@@ -476,7 +476,45 @@
               </table>
             </div>
           </div>
+          <div id="historicalKpiPanel" class="panel employee-table-panel" hidden>
+            <div class="employee-table-heading"><div><h3>Penilaian SS Historis</h3><p>SS yang sudah final sebelum KPI berbobot aktif dan belum memiliki penilaian.</p></div><span id="historicalKpiPendingCount" class="employee-load-state">Memuat...</span></div>
+            <div id="historicalKpiAdminSummary" class="employee-summary" hidden>
+              <div><b id="historicalKpiFinalCount">0</b><span>SS Final</span></div>
+              <div><b id="historicalKpiAssessedCount">0</b><span>Sudah Dinilai</span></div>
+              <div><b id="historicalKpiRemainingCount">0</b><span>Belum Dinilai</span></div>
+            </div>
+            <div class="table-wrap"><table class="employee-table">
+              <thead><tr><th>NOMOR / TANGGAL FINAL</th><th>JUDUL</th><th>PENGUSUL</th><th>DEPARTEMEN</th><th>AKSI</th></tr></thead>
+              <tbody id="historicalKpiPendingBody"><tr><td colspan="5" class="table-empty">Memuat antrean...</td></tr></tbody>
+            </table></div>
+          </div>
+          <div id="historicalKpiHistoryPanel" class="panel employee-table-panel" hidden>
+            <div class="employee-table-heading"><div><h3>Riwayat Penilaian KPI</h3><p>Penilaian terkunci. Koreksi membuat versi baru dan penyesuaian poin tercatat.</p></div></div>
+            <div class="table-wrap"><table class="employee-table">
+              <thead><tr><th>NOMOR</th><th>JUDUL</th><th>VERSI / NILAI</th><th>PENILAI</th><th>WAKTU KUNCI</th><th>AKSI</th></tr></thead>
+              <tbody id="historicalKpiHistoryBody"><tr><td colspan="6" class="table-empty">Memuat histori...</td></tr></tbody>
+            </table></div>
+          </div>
         </section>
+
+        <div id="historicalKpiModal" class="modal-backdrop" hidden>
+          <div class="employee-modal approval-decision-modal" role="dialog" aria-modal="true" aria-labelledby="historicalKpiModalTitle">
+            <div class="modal-heading"><div><span class="eyebrow">PENILAIAN KPI</span><h2 id="historicalKpiModalTitle">Penilaian SS Historis</h2><p id="historicalKpiModalSubtitle"></p></div><button id="closeHistoricalKpiModal" class="modal-close" type="button">×</button></div>
+            <section class="approval-kpi-assessment">
+              <div class="approval-kpi-heading"><div><b>Nilai Improvement</b><p>Supervisor menentukan nilai berdasarkan bukti hasil SS.</p></div><strong id="historicalKpiTotal">0,00 / 10 poin</strong></div>
+              <div class="employee-form-grid approval-kpi-score-grid">
+                <label>Dampak · maks. 5<input id="historicalKpiImpact" type="number" min="0" max="5" step="0.1" value="0"></label>
+                <label>Kesulitan & usaha · maks. 3<input id="historicalKpiEffort" type="number" min="0" max="3" step="0.1" value="0"></label>
+                <label>Keberlanjutan · maks. 2<input id="historicalKpiSustainability" type="number" min="0" max="2" step="0.1" value="0"></label>
+              </div>
+              <div class="approval-kpi-members"><b>Pembagian kontribusi</b><small>Pengusul dan semua kontributor wajib berjumlah tepat 100%.</small><div id="historicalKpiMembers"></div></div>
+              <label class="approval-note-label">Catatan penilaian<textarea id="historicalKpiNote" rows="2" maxlength="3000"></textarea></label>
+              <label id="historicalKpiReasonWrap" class="approval-note-label" hidden>Alasan koreksi wajib<textarea id="historicalKpiReason" rows="2" maxlength="1000" placeholder="Jelaskan alasan koreksi minimal 10 karakter..."></textarea></label>
+            </section>
+            <div id="historicalKpiMessage" class="form-message" role="status" aria-live="polite"></div>
+            <div class="modal-actions"><button id="cancelHistoricalKpi" class="secondary-btn" type="button">Batal</button><button id="saveHistoricalKpi" class="primary-btn" type="button">Kunci Penilaian</button></div>
+          </div>
+        </div>
 
         <div id="approvalDecisionModal" class="modal-backdrop" hidden>
           <div class="employee-modal approval-decision-modal" role="dialog" aria-modal="true" aria-labelledby="approvalDecisionTitle">
