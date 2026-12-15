@@ -1102,9 +1102,9 @@
       }
       historyBody.innerHTML = historicalKpiHistoryRows.length ? historicalKpiHistoryRows.map(row => `
         <tr><td><b>${escapeHtml(row.ss_number)}</b></td><td>${escapeHtml(row.title)}</td>
-        <td>v${Number(row.assessment_version)} · ${Number(row.total_score).toFixed(2)} poin</td>
+        <td>v${Number(row.assessment_version)} · ${Number(row.total_score).toFixed(2)} poin<small>${escapeHtml(row.revision_reason || row.assessment_note || 'Penilaian awal')}</small></td>
         <td>${escapeHtml(row.reviewer_name || '—')}</td><td>${escapeHtml(row.locked_at || '—')}</td>
-        <td>${currentUser?.role === 'SUPERVISOR' ? `<button class="ss-action-btn" data-correct-kpi="${Number(row.submission_id)}">Koreksi</button>` : '<span class="muted">Terkunci</span>'}</td></tr>`).join('') : '<tr><td colspan="6" class="table-empty">Belum ada penilaian KPI berbobot.</td></tr>';
+        <td>${currentUser?.role === 'SUPERVISOR' && row.is_latest ? `<button class="ss-action-btn" data-correct-kpi="${Number(row.submission_id)}">Koreksi</button>` : '<span class="muted">Riwayat terkunci</span>'}</td></tr>`).join('') : '<tr><td colspan="6" class="table-empty">Belum ada penilaian KPI berbobot.</td></tr>';
     } catch (error) {
       pendingBody.innerHTML = `<tr><td colspan="5" class="table-empty">${escapeHtml(error.message)}</td></tr>`;
       historyBody.innerHTML = '<tr><td colspan="6" class="table-empty">Histori belum dapat dimuat.</td></tr>';
