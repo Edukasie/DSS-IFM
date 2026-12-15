@@ -88,6 +88,7 @@
         <button class="nav-link" data-page="kpi"><span class="nav-icon">★</span>KPI Suggestion</button>
         <button class="nav-link" data-page="employees"><span class="nav-icon">♙</span>Data Karyawan</button>
         <button class="nav-link" data-page="departments"><span class="nav-icon">▤</span>Departemen</button>
+        <button class="nav-link" data-page="workflow"><span class="nav-icon">⚙</span>Pengaturan Workflow</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-note"><b>Improvement starts here.</b><p>Ide kecil, perubahan besar.</p></div>
@@ -136,10 +137,11 @@
 
           <div class="content-grid">
             <article class="panel workflow-panel">
-              <div class="panel-heading"><div><h3>Alur Approval</h3><p>Alur persetujuan untuk SS baru</p></div><span class="pill">2 TAHAP</span></div>
+              <div class="panel-heading"><div><h3>Alur Approval</h3><p>Alur persetujuan untuk SS baru</p></div><span class="pill" id="workflowStageCount">2 TAHAP</span></div>
               <div class="workflow">
                 <div class="workflow-step"><span class="step-number">01</span><div><b>KaSie</b><small>Review awal · dilewati jika pengusul KaSie</small></div><span class="step-arrow">→</span></div>
-                <div class="workflow-step"><span class="step-number">02</span><div><b>Supervisor</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
+                <div class="workflow-step" id="workflowSupervisorStep"><span class="step-number">02</span><div><b>Supervisor</b><small id="workflowSupervisorNote">Persetujuan akhir · salah satu cukup</small></div><span class="step-check" id="workflowSupervisorCheck">✓</span></div>
+                <div class="workflow-step" id="workflowManagerStep" hidden><span class="step-number">03</span><div><b>Manager</b><small>Persetujuan akhir · salah satu cukup</small></div><span class="step-check">✓</span></div>
               </div>
             </article>
             <article class="panel quick-panel">
@@ -629,6 +631,32 @@
             </form>
           </div>
         </div>
+
+        <section id="workflowPage" class="employees-page" hidden>
+          <div class="panel" style="padding:24px;max-width:760px">
+            <div class="employee-table-heading">
+              <div><span class="eyebrow">KONFIGURASI SISTEM</span><h3>Pengaturan Approval Final</h3>
+                <p>Pilih tahap yang menjadi persetujuan akhir untuk SS baru.</p></div>
+              <span id="workflowLoadState" class="employee-load-state">Memuat...</span>
+            </div>
+            <div style="display:grid;gap:16px;margin-top:20px">
+              <label for="workflowModeSelect">Mode alur persetujuan
+                <select id="workflowModeSelect">
+                  <option value="false">Supervisor sebagai persetujuan akhir</option>
+                  <option value="true">Manager sebagai persetujuan akhir</option>
+                </select>
+              </label>
+              <div class="notice" style="margin:0">
+                <span>i</span><div><b id="workflowModeTitle">Supervisor sebagai final</b>
+                <p id="workflowModeDescription">SS baru berhenti setelah disetujui Supervisor.</p></div>
+              </div>
+              <div id="workflowManagerInfo" class="muted">Memeriksa penugasan Manager...</div>
+              <p class="muted">Perubahan hanya berlaku untuk SS yang disubmit setelah pengaturan disimpan. SS yang sedang berjalan dan SS yang sudah final tidak diubah.</p>
+              <div id="workflowMessage" class="form-message" role="status" aria-live="polite"></div>
+              <div><button id="saveWorkflowModeButton" class="primary-btn" type="button">Simpan Pengaturan Workflow</button></div>
+            </div>
+          </div>
+        </section>
 
         <div id="placeholderPage" class="panel placeholder-panel" hidden>
           <div class="placeholder-icon">◈</div>
