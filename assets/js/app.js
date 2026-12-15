@@ -1228,7 +1228,7 @@
       throw new Error('Persentase kontribusi anggota tidak valid.');
     }
     const sum = members.reduce((total, x) => total + x.contribution_percent, 0);
-    if (Math.abs(sum - 100) > 0.01) throw new Error('Total kontribusi saat ini ' + sum.toFixed(2) + '%. Harus tepat 100%.');
+    if (Math.abs(sum - 100) > 0.001) throw new Error('Total kontribusi saat ini ' + sum.toFixed(2) + '%. Harus tepat 100%.');
     return {
       impact_score: impact,
       effort_score: effort,
