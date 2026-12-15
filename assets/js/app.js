@@ -977,10 +977,117 @@
       const assignmentPanel = document.getElementById('approvalAssignmentPanel');
       assignmentPanel.hidden = currentUser?.role !== 'ADMIN';
       if (currentUser?.role === 'ADMIN') await loadApprovalAssignments();
+      await loadHistoricalKpiPanels();
     } catch (error) {
       state.textContent = 'Gagal memuat';
       tbody.innerHTML = `<tr><td colspan="8" class="table-empty">${escapeHtml(error.message)}</td></tr>`;
     }
+  }
+
+
+  let historicalKpiPendingRows = [];
+  let historicalKpiHistoryRows = [];
+  let historicalKpiSelected = null;
+
+  async function loadHistoricalKpiPanels() {
+    const allowed = ['ADMIN','SUPERVISOR'].includes(currentUser?.role);
+    const pendingPanel = document.getElementById('historicalKpiPanel');
+    const historyPanel = document.getElementById('historicalKpiHistoryPanel');
+    if (!pendingPanel || !historyPanel) return;
+    pendingPanel.hidden = !allowed;
+    historyPanel.hidden = !allowed;
+    if (!allowed) return;
+    const pendingBody = document.getElementById('historicalKpiPendingBody');
+    const historyBody = document.getElementById('historicalKpiHistoryBody');
+    try {
+      const [pendingResult, historyResult] = await Promise.all([
+        apiRequest('/approvals/historical-assessments', authToken),
+        apiRequest('/approvals/assessment-history', authToken)
+      ]);
+      const payload = pendingResult.data || {};
+      historicalKpiPendingRows = payload.items || [];
+      historicalKpiHistoryRows = historyResult.data || [];
+      document.getElementById('historicalKpiPendingCount').textContent = historicalKpiPendingRows.length + ' menunggu penilaian';
+      pendingBody.innerHTML = historicalKpiPendingRows.length ? historicalKpiPendingRows.map(row => `
+        <tr><td><b>${escapeHtml(row.ss_number)}</b><small>${escapeHtml(row.final_approved_at || row.created_at || '')}</small></td>
+        <td>${escapeHtml(row.title)}</td><td>${escapeHtml(row.submitter_name)}</td><td>${escapeHtml(row.department_name || '—')}</td>
+        <td>${currentUser?.role === 'SUPERVISOR' ? `<button class="ss-action-btn" data-historical-kpi="${Number(row.submission_id)}">Beri Nilai</button>` : '<span class="muted">Menunggu Supervisor</span>'}</td></tr>`).join('') : '<tr><td colspan="5" class="table-empty">Tidak ada SS historis yang menunggu penilaian.</td></tr>';
+      if (currentUser?.role === 'ADMIN') {
+        document.getElementById('historicalKpiAdminSummary').hidden = false;
+        document.getElementById('historicalKpiFinalCount').textContent = Number(payload.approved_final_count || 0);
+        document.getElementById('historicalKpiAssessedCount').textContent = Number(payload.assessed_count || 0);
+        document.getElementById('historicalKpiRemainingCount').textContent = historicalKpiPendingRows.length;
+      }
+      historyBody.innerHTML = historicalKpiHistoryRows.length ? historicalKpiHistoryRows.map(row => `
+        <tr><td><b>${escapeHtml(row.ss_number)}</b></td><td>${escapeHtml(row.title)}</td>
+        <td>v${Number(row.assessment_version)} · ${Number(row.total_score).toFixed(2)} poin</td>
+        <td>${escapeHtml(row.reviewer_name || '—')}</td><td>${escapeHtml(row.locked_at || '—')}</td>
+        <td>${currentUser?.role === 'SUPERVISOR' ? `<button class="ss-action-btn" data-correct-kpi="${Number(row.submission_id)}">Koreksi</button>` : '<span class="muted">Terkunci</span>'}</td></tr>`).join('') : '<tr><td colspan="6" class="table-empty">Belum ada penilaian KPI berbobot.</td></tr>';
+    } catch (error) {
+      pendingBody.innerHTML = `<tr><td colspan="5" class="table-empty">${escapeHtml(error.message)}</td></tr>`;
+      historyBody.innerHTML = '<tr><td colspan="6" class="table-empty">Histori belum dapat dimuat.</td></tr>';
+    }
+  }
+
+  function updateHistoricalKpiTotal() {
+    const total = Number(document.getElementById('historicalKpiImpact').value || 0)
+      + Number(document.getElementById('historicalKpiEffort').value || 0)
+      + Number(document.getElementById('historicalKpiSustainability').value || 0);
+    document.getElementById('historicalKpiTotal').textContent = total.toFixed(2).replace('.', ',') + ' / 10 poin';
+  }
+
+  function openHistoricalKpiModal(row, correction = false) {
+    historicalKpiSelected = { row, correction };
+    const modal = document.getElementById('historicalKpiModal');
+    document.getElementById('historicalKpiModalTitle').textContent = correction ? 'Koreksi Penilaian KPI' : 'Penilaian SS Historis';
+    document.getElementById('historicalKpiModalSubtitle').textContent = row.ss_number + ' · ' + row.title;
+    document.getElementById('historicalKpiReasonWrap').hidden = !correction;
+    document.getElementById('historicalKpiReason').value = '';
+    document.getElementById('historicalKpiNote').value = correction ? (row.assessment_note || '') : '';
+    document.getElementById('historicalKpiImpact').value = correction ? row.impact_score : 0;
+    document.getElementById('historicalKpiEffort').value = correction ? row.effort_score : 0;
+    document.getElementById('historicalKpiSustainability').value = correction ? row.sustainability_score : 0;
+    const oldShares = new Map((row.members || []).map(m => [Number(m.user_id), Number(m.contribution_percent || 0)]));
+    const members = correction ? row.members : row.members;
+    document.getElementById('historicalKpiMembers').innerHTML = (members || []).map(person => {
+      const id = Number(person.user_id);
+      const share = correction ? oldShares.get(id) : (Number(person.is_submitter) ? 100 : 0);
+      return `<div class="approval-kpi-member-row"><div><b>${escapeHtml(person.full_name)}</b><small>${escapeHtml(person.employee_id || (Number(person.is_submitter) ? 'Pengusul' : 'Kontributor'))}</small></div>
+      <label><span>Kontribusi (%)</span><input class="historical-kpi-share" data-user-id="${id}" type="number" min="0" max="100" step="0.01" value="${Number(share || 0).toFixed(2)}"></label></div>`;
+    }).join('') || '<p class="muted">Anggota SS tidak ditemukan.</p>';
+    document.getElementById('historicalKpiMessage').textContent = '';
+    document.getElementById('saveHistoricalKpi').textContent = correction ? 'Simpan Koreksi' : 'Kunci Penilaian';
+    updateHistoricalKpiTotal();
+    modal.hidden = false;
+  }
+
+  async function saveHistoricalKpiAssessment() {
+    if (!historicalKpiSelected) return;
+    const { row, correction } = historicalKpiSelected;
+    const impact = Number(document.getElementById('historicalKpiImpact').value);
+    const effort = Number(document.getElementById('historicalKpiEffort').value);
+    const sustainability = Number(document.getElementById('historicalKpiSustainability').value);
+    if (![impact,effort,sustainability].every(Number.isFinite) || impact<0 || impact>5 || effort<0 || effort>3 || sustainability<0 || sustainability>2 || impact+effort+sustainability<=0) {
+      document.getElementById('historicalKpiMessage').textContent = 'Periksa kembali nilai setiap aspek (maksimum 5, 3, dan 2; total harus lebih dari 0).'; return;
+    }
+    const members=[...document.querySelectorAll('.historical-kpi-share')].map(input=>({user_id:Number(input.dataset.userId),contribution_percent:Number(input.value)}));
+    const sum=members.reduce((a,b)=>a+b.contribution_percent,0);
+    if(!members.length || members.some(x=>!Number.isFinite(x.contribution_percent)||x.contribution_percent<0||x.contribution_percent>100) || Math.abs(sum-100)>0.001) {
+      document.getElementById('historicalKpiMessage').textContent='Persentase kontribusi seluruh anggota harus tepat 100%.'; return;
+    }
+    const reason=document.getElementById('historicalKpiReason').value.trim();
+    if(correction && reason.length<10) { document.getElementById('historicalKpiMessage').textContent='Alasan koreksi minimal 10 karakter.'; return; }
+    const payload={assessment:{impact_score:impact,effort_score:effort,sustainability_score:sustainability,assessment_note:document.getElementById('historicalKpiNote').value.trim(),members}};
+    const button=document.getElementById('saveHistoricalKpi'); button.disabled=true;
+    try {
+      const path=correction ? `/approvals/${row.submission_id}/assessment-correction` : `/approvals/${row.submission_id}/historical-assessment`;
+      if(correction) payload.reason=reason;
+      const result=await apiRequest(path,authToken,{method:'POST',body:JSON.stringify(payload)});
+      document.getElementById('historicalKpiModal').hidden=true;
+      alert(result.message || 'Penilaian tersimpan.');
+      await loadHistoricalKpiPanels();
+    } catch(error) { document.getElementById('historicalKpiMessage').textContent=error.message; }
+    finally { button.disabled=false; }
   }
 
   const APPROVAL_LEVELS = [['LEADER', 'KaSie'], ['SUPERVISOR', 'Supervisor'], ['MANAGER', 'Manager']];
@@ -1574,6 +1681,21 @@
     if (button) openApprovalDecision(Number(button.dataset.approval));
   });
   document.getElementById('approvalKpiAssessment')?.addEventListener('input', updateApprovalKpiTotal);
+  document.getElementById('historicalKpiPanel')?.addEventListener('click', event => {
+    const button=event.target.closest('[data-historical-kpi]');
+    if(!button) return;
+    const row=historicalKpiPendingRows.find(x=>Number(x.submission_id)===Number(button.dataset.historicalKpi));
+    if(row) openHistoricalKpiModal(row,false);
+  });
+  document.getElementById('historicalKpiHistoryPanel')?.addEventListener('click', event => {
+    const button=event.target.closest('[data-correct-kpi]');
+    if(!button) return;
+    const row=historicalKpiHistoryRows.find(x=>Number(x.submission_id)===Number(button.dataset.correctKpi));
+    if(row) openHistoricalKpiModal(row,true);
+  });
+  document.getElementById('historicalKpiModal')?.addEventListener('input', updateHistoricalKpiTotal);
+  document.getElementById('saveHistoricalKpi')?.addEventListener('click', saveHistoricalKpiAssessment);
+  ['closeHistoricalKpiModal','cancelHistoricalKpi'].forEach(id=>document.getElementById(id)?.addEventListener('click',()=>{document.getElementById('historicalKpiModal').hidden=true;}));
   document.querySelectorAll('.approval-decision-action').forEach(button => {
     button.addEventListener('click', () => submitApprovalDecision(button.dataset.decision));
   });
