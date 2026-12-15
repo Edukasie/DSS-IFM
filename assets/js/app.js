@@ -945,6 +945,7 @@
 
   let approvalRows = [];
   let activeApprovalId = null;
+  let activeApprovalLevel = null;
   let approvalAssignmentData = { departments: [], people: [], assignments: [] };
 
   async function loadApprovals() {
@@ -1088,6 +1089,8 @@
     const row = approvalRows.find(x => Number(x.submission_id) === Number(submissionId) && x.can_decide);
     if (!row) return;
     activeApprovalId = submissionId;
+    activeApprovalLevel = row.approval_level;
+    document.getElementById('approvalKpiAssessment').hidden = activeApprovalLevel !== 'SUPERVISOR';
     document.getElementById('approvalDecisionTitle').textContent = `${row.approval_label} · ${row.ss_number}`;
     document.getElementById('approvalDecisionSubtitle').textContent = `${row.title} · ${row.submitter_name}`;
     document.getElementById('approvalDecisionNote').value = '';
@@ -1121,6 +1124,40 @@
       ]);
       const item = baseResult.data || {};
       const detail = detailResult.data || {};
+      if (activeApprovalLevel === 'SUPERVISOR') {
+        const participants = new Map();
+        if (item.submitted_by != null) {
+          participants.set(Number(item.submitted_by), { id: Number(item.submitted_by), name: item.submitter_name || 'Pengusul', employeeId: '', isSubmitter: true });
+        }
+        (item.contributors || []).forEach(person => {
+          const id = Number(person.id);
+          if (!Number.isFinite(id)) return;
+          const existing = participants.get(id) || { id, name: person.full_name || 'Karyawan', employeeId: person.employee_id || '', isSubmitter: false };
+          if (person.is_submitter) existing.isSubmitter = true;
+          if (!existing.employeeId) existing.employeeId = person.employee_id || '';
+          if (existing.name === 'Pengusul') existing.name = person.full_name || existing.name;
+          participants.set(id, existing);
+        });
+        const members = [...participants.values()].sort((a, b) =>
+          Number(b.isSubmitter) - Number(a.isSubmitter) || a.name.localeCompare(b.name)
+        );
+        const baseShare = members.length ? Math.floor(10000 / members.length) / 100 : 0;
+        let allocated = 0;
+        document.getElementById('approvalKpiMembers').innerHTML = members.map((person, index) => {
+          const share = index === members.length - 1 ? Math.round((100 - allocated) * 100) / 100 : baseShare;
+          allocated = Math.round((allocated + share) * 100) / 100;
+          return '<div class="approval-kpi-member-row"><div><b>' + escapeHtml(person.name) +
+            '</b><small>' + escapeHtml(person.employeeId || (person.isSubmitter ? 'Pengusul' : 'Kontributor')) +
+            (person.isSubmitter ? ' · Pengusul' : '') +
+            '</small></div><label><span>Kontribusi (%)</span><input class="approval-kpi-share" data-user-id="' +
+            person.id + '" type="number" min="0" max="100" step="0.01" value="' + share.toFixed(2) + '"></label></div>';
+        }).join('') || '<p class="muted">Data anggota SS tidak ditemukan.</p>';
+        document.getElementById('approvalKpiImpact').value = '0';
+        document.getElementById('approvalKpiEffort').value = '0';
+        document.getElementById('approvalKpiSustainability').value = '0';
+        document.getElementById('approvalKpiNote').value = '';
+        updateApprovalKpiTotal();
+      }
       const fields = [
         ['Pengaju', item.submitter_name], ['Departemen', item.department_name],
         ['Kategori', item.category_name], ['Lokasi / Mesin', detail.location_machine],
@@ -1167,6 +1204,42 @@
     }
   }
 
+  function updateApprovalKpiTotal() {
+    const impact = Number(document.getElementById('approvalKpiImpact')?.value || 0);
+    const effort = Number(document.getElementById('approvalKpiEffort')?.value || 0);
+    const sustainability = Number(document.getElementById('approvalKpiSustainability')?.value || 0);
+    const total = impact + effort + sustainability;
+    document.getElementById('approvalKpiTotal').textContent = total.toFixed(2).replace('.', ',') + ' / 10 poin';
+  }
+
+  function collectApprovalAssessment() {
+    const impact = Number(document.getElementById('approvalKpiImpact').value);
+    const effort = Number(document.getElementById('approvalKpiEffort').value);
+    const sustainability = Number(document.getElementById('approvalKpiSustainability').value);
+    if (!Number.isFinite(impact) || impact < 0 || impact > 5 ||
+        !Number.isFinite(effort) || effort < 0 || effort > 3 ||
+        !Number.isFinite(sustainability) || sustainability < 0 || sustainability > 2) {
+      throw new Error('Nilai aspek harus sesuai batas maksimum masing-masing.');
+    }
+    if (impact + effort + sustainability <= 0) throw new Error('Total nilai SS harus lebih dari 0.');
+    const members = [...document.querySelectorAll('.approval-kpi-share')].map(input => ({
+      user_id: Number(input.dataset.userId),
+      contribution_percent: Number(input.value)
+    }));
+    if (!members.length || members.some(x => !Number.isFinite(x.contribution_percent) || x.contribution_percent < 0 || x.contribution_percent > 100)) {
+      throw new Error('Persentase kontribusi anggota tidak valid.');
+    }
+    const sum = members.reduce((total, x) => total + x.contribution_percent, 0);
+    if (Math.abs(sum - 100) > 0.01) throw new Error('Total kontribusi saat ini ' + sum.toFixed(2) + '%. Harus tepat 100%.');
+    return {
+      impact_score: impact,
+      effort_score: effort,
+      sustainability_score: sustainability,
+      assessment_note: document.getElementById('approvalKpiNote').value.trim(),
+      members
+    };
+  }
+
   async function submitApprovalDecision(decision) {
     if (!activeApprovalId) return;
     const note = document.getElementById('approvalDecisionNote').value.trim();
@@ -1174,10 +1247,19 @@
       document.getElementById('approvalDecisionMessage').textContent = 'Catatan wajib diisi untuk revisi atau penolakan.';
       return;
     }
+    let assessment = null;
+    if (decision === 'APPROVED' && activeApprovalLevel === 'SUPERVISOR') {
+      try {
+        assessment = collectApprovalAssessment();
+      } catch (error) {
+        document.getElementById('approvalDecisionMessage').textContent = error.message;
+        return;
+      }
+    }
     document.querySelectorAll('.approval-decision-action').forEach(b => b.disabled = true);
     try {
       const result = await apiRequest(`/approvals/${activeApprovalId}/decision`, authToken, {
-        method: 'POST', body: JSON.stringify({ decision, note })
+        method: 'POST', body: JSON.stringify({ decision, note, ...(assessment ? { assessment } : {}) })
       });
       document.getElementById('approvalDecisionModal').hidden = true;
       alert(result.message || 'Keputusan tersimpan.');
@@ -1493,6 +1575,7 @@
     const button = event.target.closest('[data-approval]');
     if (button) openApprovalDecision(Number(button.dataset.approval));
   });
+  document.getElementById('approvalKpiAssessment')?.addEventListener('input', updateApprovalKpiTotal);
   document.querySelectorAll('.approval-decision-action').forEach(button => {
     button.addEventListener('click', () => submitApprovalDecision(button.dataset.decision));
   });
