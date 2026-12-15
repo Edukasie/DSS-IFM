@@ -946,6 +946,7 @@
   let approvalRows = [];
   let activeApprovalId = null;
   let activeApprovalLevel = null;
+  let activeRequiresWeightedKpi = false;
   let approvalAssignmentData = { departments: [], people: [], assignments: [] };
 
   async function loadApprovals() {
@@ -1090,7 +1091,8 @@
     if (!row) return;
     activeApprovalId = submissionId;
     activeApprovalLevel = row.approval_level;
-    document.getElementById('approvalKpiAssessment').hidden = activeApprovalLevel !== 'SUPERVISOR';
+    activeRequiresWeightedKpi = Boolean(row.requires_weighted_kpi);
+    document.getElementById('approvalKpiAssessment').hidden = !(activeApprovalLevel === 'SUPERVISOR' && activeRequiresWeightedKpi);
     document.getElementById('approvalDecisionTitle').textContent = `${row.approval_label} · ${row.ss_number}`;
     document.getElementById('approvalDecisionSubtitle').textContent = `${row.title} · ${row.submitter_name}`;
     document.getElementById('approvalDecisionNote').value = '';
@@ -1124,7 +1126,7 @@
       ]);
       const item = baseResult.data || {};
       const detail = detailResult.data || {};
-      if (activeApprovalLevel === 'SUPERVISOR') {
+      if (activeApprovalLevel === 'SUPERVISOR' && activeRequiresWeightedKpi) {
         const participants = new Map();
         if (item.submitted_by != null) {
           participants.set(Number(item.submitted_by), { id: Number(item.submitted_by), name: item.submitter_name || 'Pengusul', employeeId: '', isSubmitter: true });
@@ -1248,7 +1250,7 @@
       return;
     }
     let assessment = null;
-    if (decision === 'APPROVED' && activeApprovalLevel === 'SUPERVISOR') {
+    if (decision === 'APPROVED' && activeApprovalLevel === 'SUPERVISOR' && activeRequiresWeightedKpi) {
       try {
         assessment = collectApprovalAssessment();
       } catch (error) {
