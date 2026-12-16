@@ -1130,7 +1130,7 @@
     document.getElementById('historicalKpiEffort').value = correction ? row.effort_score : 0;
     document.getElementById('historicalKpiSustainability').value = correction ? row.sustainability_score : 0;
     const oldShares = new Map((row.members || []).map(m => [Number(m.user_id), Number(m.contribution_percent || 0)]));
-    const members = correction ? row.members : row.members;
+    const members = row.members;
     document.getElementById('historicalKpiMembers').innerHTML = (members || []).map(person => {
       const id = Number(person.user_id);
       const share = correction ? oldShares.get(id) : (Number(person.is_submitter) ? 100 : 0);
@@ -1776,7 +1776,7 @@
   document.getElementById('historicalKpiHistoryPanel')?.addEventListener('click', event => {
     const button=event.target.closest('[data-correct-kpi]');
     if(!button) return;
-    const row=historicalKpiHistoryRows.find(x=>Number(x.submission_id)===Number(button.dataset.correctKpi));
+    const row=historicalKpiHistoryRows.find(x=>Number(x.submission_id)===Number(button.dataset.correctKpi) && x.is_latest);
     if(row) openHistoricalKpiModal(row,true);
   });
   document.getElementById('historicalKpiModal')?.addEventListener('input', updateHistoricalKpiTotal);
