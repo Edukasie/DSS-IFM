@@ -77,13 +77,12 @@
     if (page === 'suggestions' && authToken) loadSuggestions();
     if (page === 'approvals' && authToken) {
       loadApprovals();
-      loadWorkflowOverview();
+      if (currentUser?.role === 'ADMIN') loadWorkflowOverview();
     }
     if ((page === 'dashboard' || page === 'kpi') && authToken) loadKpi();
     if (page === 'dashboard' && authToken) {
       loadDashboard(authToken);
       loadRecentSuggestions(authToken);
-      loadWorkflowOverview();
     }
     document.querySelectorAll('.nav-link').forEach(btn =>
       btn.classList.toggle('active', btn.dataset.page === page)
@@ -116,8 +115,10 @@
   }
 
   async function loadWorkflowOverview() {
+    // Ringkasan konfigurasi workflow hanya ditampilkan dan dimuat untuk Admin.
+    if (currentUser?.role !== 'ADMIN') return;
     try {
-      const result = await apiRequest('/approvals/workflow', authToken);
+      const result = await apiRequest('/admin/workflow-settings', authToken);
       const managerEnabled = Boolean(result.data?.manager_final_enabled);
       const approvalDescription = document.getElementById('approvalWorkflowDescription');
       if (approvalDescription) approvalDescription.textContent = managerEnabled
