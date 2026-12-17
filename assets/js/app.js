@@ -75,7 +75,10 @@
     if (page === 'departments' && authToken && currentUser?.role === 'ADMIN') loadDepartments();
     if (page === 'workflow' && authToken && currentUser?.role === 'ADMIN') loadWorkflowSettings();
     if (page === 'suggestions' && authToken) loadSuggestions();
-    if (page === 'approvals' && authToken) loadApprovals();
+    if (page === 'approvals' && authToken) {
+      loadApprovals();
+      loadWorkflowOverview();
+    }
     if ((page === 'dashboard' || page === 'kpi') && authToken) loadKpi();
     if (page === 'dashboard' && authToken) {
       loadDashboard(authToken);
@@ -116,6 +119,10 @@
     try {
       const result = await apiRequest('/approvals/workflow', authToken);
       const managerEnabled = Boolean(result.data?.manager_final_enabled);
+      const approvalDescription = document.getElementById('approvalWorkflowDescription');
+      if (approvalDescription) approvalDescription.textContent = managerEnabled
+        ? 'SS baru: KaSie → Supervisor → Manager. Jika pengusul KaSie, langsung ke Supervisor. Persetujuan Manager menjadi tahap akhir. SS lama yang sudah menunggu Manager tetap mengikuti jalur sebelumnya.'
+        : 'SS baru: KaSie → Supervisor. Jika pengusul KaSie, langsung ke Supervisor. Persetujuan Supervisor menjadi tahap akhir. SS lama yang sudah menunggu Manager tetap mengikuti jalur sebelumnya.';
       const count = document.getElementById('workflowStageCount');
       const managerStep = document.getElementById('workflowManagerStep');
       const supervisorNote = document.getElementById('workflowSupervisorNote');
