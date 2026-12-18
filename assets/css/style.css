@@ -1756,3 +1756,20 @@ body.auth-pending #dashboardView {
 .approval-routing-row small{font-size:11px;color:#7b8ba1;text-align:right}
 @media(max-width:900px){.approval-routing-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.approval-routing-form{grid-template-columns:1fr}.approval-routing-row{grid-template-columns:1fr;gap:5px}.approval-routing-row small{text-align:left}}
+
+
+/* Supervisor weighted KPI assessment */
+.approval-kpi-assessment{margin:18px 0;padding:18px;border:1px solid #dbe4ee;border-radius:14px;background:#f8fafc}
+.approval-kpi-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+.approval-kpi-heading p,.approval-kpi-members small{display:block;margin:4px 0 0;color:#64748b;font-size:12px}
+.approval-kpi-heading strong{white-space:nowrap;color:#0f766e;font-size:18px}
+.approval-kpi-score-grid{margin-bottom:16px}
+.approval-kpi-score-grid input{margin-top:7px}
+.approval-kpi-members{margin:12px 0}
+.approval-kpi-member-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #e2e8f0}
+.approval-kpi-member-row:last-child{border-bottom:0}
+.approval-kpi-member-row>div{min-width:0}
+.approval-kpi-member-row label{display:flex;align-items:center;gap:10px;min-width:160px}
+.approval-kpi-member-row label span{font-size:12px;color:#475569;white-space:nowrap}
+.approval-kpi-member-row input{width:86px;min-width:86px}
+@media(max-width:600px){.approval-kpi-assessment{padding:13px}.approval-kpi-heading{align-items:flex-start;flex-direction:column}.approval-kpi-member-row{align-items:flex-start;flex-direction:column;gap:8px}.approval-kpi-member-row label{width:100%;justify-content:space-between}}

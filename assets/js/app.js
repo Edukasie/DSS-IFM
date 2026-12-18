@@ -19,7 +19,8 @@
     approvals: ['Approval', 'Alur persetujuan KaSie, Supervisor, dan Manager.'],
     kpi: ['KPI Suggestion', 'Pantau poin kontribusi dan ranking improvement karyawan.'],
     employees: ['Data Karyawan', 'Kelola akun dan hak akses pengguna DSS.'],
-    departments: ['Departemen', 'Kelola unit atau departemen yang menggunakan DSS.']
+    departments: ['Departemen', 'Kelola unit atau departemen yang menggunakan DSS.'],
+    workflow: ['Pengaturan Workflow', 'Atur tahap persetujuan akhir untuk pengajuan SS baru.']
   };
 
   function showMessage(text, ok = false) {
@@ -45,7 +46,7 @@
   }
 
   function openPage(page) {
-    if ((page === 'employees' || page === 'departments') && currentUser?.role !== 'ADMIN') {
+    if ((page === 'employees' || page === 'departments' || page === 'workflow') && currentUser?.role !== 'ADMIN') {
       page = 'suggestions';
     }
     const info = pageNames[page] || pageNames.dashboard;
@@ -61,8 +62,10 @@
     if (kpiPage) kpiPage.hidden = page !== 'dashboard' && page !== 'kpi';
     const departmentsPage = document.getElementById('departmentsPage');
     if (departmentsPage) departmentsPage.hidden = page !== 'departments';
+    const workflowPage = document.getElementById('workflowPage');
+    if (workflowPage) workflowPage.hidden = page !== 'workflow';
     document.getElementById('placeholderPage').hidden =
-      page === 'dashboard' || page === 'kpi' || page === 'employees' || page === 'suggestions' || page === 'approvals' || page === 'departments';
+      page === 'dashboard' || page === 'kpi' || page === 'employees' || page === 'suggestions' || page === 'approvals' || page === 'departments' || page === 'workflow';
     document.getElementById('placeholderTitle').textContent = info[0];
     document.getElementById('placeholderDescription').textContent =
       'Modul ' + info[0] + ' akan diaktifkan setelah API dan alur datanya selesai dibuat.';
@@ -70,8 +73,12 @@
       loadDepartments().then(loadEmployees);
     }
     if (page === 'departments' && authToken && currentUser?.role === 'ADMIN') loadDepartments();
+    if (page === 'workflow' && authToken && currentUser?.role === 'ADMIN') loadWorkflowSettings();
     if (page === 'suggestions' && authToken) loadSuggestions();
-    if (page === 'approvals' && authToken) loadApprovals();
+    if (page === 'approvals' && authToken) {
+      loadApprovals();
+      if (currentUser?.role === 'ADMIN') loadWorkflowOverview();
+    }
     if ((page === 'dashboard' || page === 'kpi') && authToken) loadKpi();
     if (page === 'dashboard' && authToken) {
       loadDashboard(authToken);
@@ -105,6 +112,32 @@
       throw new Error(data.message || 'Permintaan ke server gagal.');
     }
     return data;
+  }
+
+  async function loadWorkflowOverview() {
+    // Ringkasan konfigurasi workflow hanya ditampilkan dan dimuat untuk Admin.
+    if (currentUser?.role !== 'ADMIN') return;
+    try {
+      const result = await apiRequest('/admin/workflow-settings', authToken);
+      const managerEnabled = Boolean(result.data?.manager_final_enabled);
+      const approvalDescription = document.getElementById('approvalWorkflowDescription');
+      if (approvalDescription) approvalDescription.textContent = managerEnabled
+        ? 'SS baru: KaSie → Supervisor → Manager. Jika pengusul KaSie, langsung ke Supervisor. Persetujuan Manager menjadi tahap akhir. SS lama yang sudah menunggu Manager tetap mengikuti jalur sebelumnya.'
+        : 'SS baru: KaSie → Supervisor. Jika pengusul KaSie, langsung ke Supervisor. Persetujuan Supervisor menjadi tahap akhir. SS lama yang sudah menunggu Manager tetap mengikuti jalur sebelumnya.';
+      const count = document.getElementById('workflowStageCount');
+      const managerStep = document.getElementById('workflowManagerStep');
+      const supervisorNote = document.getElementById('workflowSupervisorNote');
+      const supervisorCheck = document.getElementById('workflowSupervisorCheck');
+      if (count) count.textContent = managerEnabled ? '3 TAHAP' : '2 TAHAP';
+      if (managerStep) managerStep.hidden = !managerEnabled;
+      if (supervisorNote) supervisorNote.textContent = managerEnabled
+        ? 'Review & diteruskan ke Manager · salah satu cukup'
+        : 'Persetujuan akhir · salah satu cukup';
+      if (supervisorCheck) supervisorCheck.hidden = managerEnabled;
+    } catch (error) {
+      const note = document.getElementById('workflowSupervisorNote');
+      if (note) note.textContent = 'Alur mengikuti konfigurasi Admin';
+    }
   }
 
   async function loadDashboard(token) {
@@ -364,6 +397,63 @@
       departmentEl('departmentLoadState').textContent = result.message || 'Status departemen diperbarui';
     } catch (error) {
       alert(error.message);
+    }
+  }
+
+  async function loadWorkflowSettings() {
+    const state = document.getElementById('workflowLoadState');
+    const select = document.getElementById('workflowModeSelect');
+    const message = document.getElementById('workflowMessage');
+    if (!state || !select || !message) return;
+    state.textContent = 'Memuat pengaturan...';
+    message.textContent = '';
+    try {
+      const result = await apiRequest('/admin/workflow-settings', authToken);
+      const data = result.data || {};
+      select.value = String(Boolean(data.manager_final_enabled));
+      document.getElementById('workflowModeTitle').textContent = data.manager_final_enabled
+        ? 'Manager sebagai persetujuan akhir'
+        : 'Supervisor sebagai persetujuan akhir';
+      document.getElementById('workflowModeDescription').textContent = data.manager_final_enabled
+        ? 'SS baru akan melewati KaSie → Supervisor → Manager. KPI diberikan setelah Manager menyetujui.'
+        : 'SS baru akan melewati KaSie → Supervisor. Supervisor menjadi tahap final.';
+      const managerInfo = document.getElementById('workflowManagerInfo');
+      managerInfo.textContent = data.manager
+        ? 'Manager aktif: ' + data.manager.full_name + ' (' + data.manager.employee_id + ')'
+        : 'Belum ada penugasan Global Manager aktif. Aktifkan penugasan Manager terlebih dahulu.';
+      state.textContent = 'Pengaturan berhasil dimuat';
+    } catch (error) {
+      state.textContent = 'Gagal memuat pengaturan';
+      message.textContent = error.message;
+      message.style.color = '#b45309';
+    }
+  }
+
+  async function saveWorkflowSettings() {
+    const button = document.getElementById('saveWorkflowModeButton');
+    const select = document.getElementById('workflowModeSelect');
+    const message = document.getElementById('workflowMessage');
+    const enabled = select.value === 'true';
+    if (!confirm(enabled
+      ? 'Aktifkan Manager sebagai persetujuan akhir untuk SS yang disubmit setelah ini?'
+      : 'Nonaktifkan tahap Manager untuk SS yang disubmit setelah ini?')) return;
+    button.disabled = true;
+    button.textContent = 'Menyimpan...';
+    message.textContent = '';
+    try {
+      const result = await apiRequest('/admin/workflow-settings', authToken, {
+        method: 'PUT',
+        body: JSON.stringify({ manager_final_enabled: enabled })
+      });
+      await loadWorkflowSettings();
+      message.textContent = result.message || 'Pengaturan workflow berhasil disimpan.';
+      message.style.color = '#16836b';
+    } catch (error) {
+      message.textContent = error.message;
+      message.style.color = '#b45309';
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Simpan Pengaturan Workflow';
     }
   }
 
@@ -945,6 +1035,8 @@
 
   let approvalRows = [];
   let activeApprovalId = null;
+  let activeApprovalLevel = null;
+  let activeRequiresWeightedKpi = false;
   let approvalAssignmentData = { departments: [], people: [], assignments: [] };
 
   async function loadApprovals() {
@@ -975,10 +1067,117 @@
       const assignmentPanel = document.getElementById('approvalAssignmentPanel');
       assignmentPanel.hidden = currentUser?.role !== 'ADMIN';
       if (currentUser?.role === 'ADMIN') await loadApprovalAssignments();
+      await loadHistoricalKpiPanels();
     } catch (error) {
       state.textContent = 'Gagal memuat';
       tbody.innerHTML = `<tr><td colspan="8" class="table-empty">${escapeHtml(error.message)}</td></tr>`;
     }
+  }
+
+
+  let historicalKpiPendingRows = [];
+  let historicalKpiHistoryRows = [];
+  let historicalKpiSelected = null;
+
+  async function loadHistoricalKpiPanels() {
+    const allowed = ['ADMIN','SUPERVISOR'].includes(currentUser?.role);
+    const pendingPanel = document.getElementById('historicalKpiPanel');
+    const historyPanel = document.getElementById('historicalKpiHistoryPanel');
+    if (!pendingPanel || !historyPanel) return;
+    pendingPanel.hidden = !allowed;
+    historyPanel.hidden = !allowed;
+    if (!allowed) return;
+    const pendingBody = document.getElementById('historicalKpiPendingBody');
+    const historyBody = document.getElementById('historicalKpiHistoryBody');
+    try {
+      const [pendingResult, historyResult] = await Promise.all([
+        apiRequest('/approvals/historical-assessments', authToken),
+        apiRequest('/approvals/assessment-history', authToken)
+      ]);
+      const payload = pendingResult.data || {};
+      historicalKpiPendingRows = payload.items || [];
+      historicalKpiHistoryRows = historyResult.data || [];
+      document.getElementById('historicalKpiPendingCount').textContent = historicalKpiPendingRows.length + ' menunggu penilaian';
+      pendingBody.innerHTML = historicalKpiPendingRows.length ? historicalKpiPendingRows.map(row => `
+        <tr><td><b>${escapeHtml(row.ss_number)}</b><small>${escapeHtml(row.final_approved_at || row.created_at || '')}</small></td>
+        <td>${escapeHtml(row.title)}</td><td>${escapeHtml(row.submitter_name)}</td><td>${escapeHtml(row.department_name || '—')}</td>
+        <td>${currentUser?.role === 'SUPERVISOR' ? `<button class="ss-action-btn" data-historical-kpi="${Number(row.submission_id)}">Beri Nilai</button>` : '<span class="muted">Menunggu Supervisor</span>'}</td></tr>`).join('') : '<tr><td colspan="5" class="table-empty">Tidak ada SS historis yang menunggu penilaian.</td></tr>';
+      if (currentUser?.role === 'ADMIN') {
+        document.getElementById('historicalKpiAdminSummary').hidden = false;
+        document.getElementById('historicalKpiFinalCount').textContent = Number(payload.approved_final_count || 0);
+        document.getElementById('historicalKpiAssessedCount').textContent = Number(payload.assessed_count || 0);
+        document.getElementById('historicalKpiRemainingCount').textContent = historicalKpiPendingRows.length;
+      }
+      historyBody.innerHTML = historicalKpiHistoryRows.length ? historicalKpiHistoryRows.map(row => `
+        <tr><td><b>${escapeHtml(row.ss_number)}</b></td><td>${escapeHtml(row.title)}</td>
+        <td>v${Number(row.assessment_version)} · ${Number(row.total_score).toFixed(2)} poin<small>${escapeHtml(row.revision_reason || row.assessment_note || 'Penilaian awal')}</small></td>
+        <td>${escapeHtml(row.reviewer_name || '—')}</td><td>${escapeHtml(row.locked_at || '—')}</td>
+        <td>${currentUser?.role === 'SUPERVISOR' && row.is_latest ? `<button class="ss-action-btn" data-correct-kpi="${Number(row.submission_id)}">Koreksi</button>` : '<span class="muted">Riwayat terkunci</span>'}</td></tr>`).join('') : '<tr><td colspan="6" class="table-empty">Belum ada penilaian KPI berbobot.</td></tr>';
+    } catch (error) {
+      pendingBody.innerHTML = `<tr><td colspan="5" class="table-empty">${escapeHtml(error.message)}</td></tr>`;
+      historyBody.innerHTML = '<tr><td colspan="6" class="table-empty">Histori belum dapat dimuat.</td></tr>';
+    }
+  }
+
+  function updateHistoricalKpiTotal() {
+    const total = Number(document.getElementById('historicalKpiImpact').value || 0)
+      + Number(document.getElementById('historicalKpiEffort').value || 0)
+      + Number(document.getElementById('historicalKpiSustainability').value || 0);
+    document.getElementById('historicalKpiTotal').textContent = total.toFixed(2).replace('.', ',') + ' / 10 poin';
+  }
+
+  function openHistoricalKpiModal(row, correction = false) {
+    historicalKpiSelected = { row, correction };
+    const modal = document.getElementById('historicalKpiModal');
+    document.getElementById('historicalKpiModalTitle').textContent = correction ? 'Koreksi Penilaian KPI' : 'Penilaian SS Historis';
+    document.getElementById('historicalKpiModalSubtitle').textContent = row.ss_number + ' · ' + row.title;
+    document.getElementById('historicalKpiReasonWrap').hidden = !correction;
+    document.getElementById('historicalKpiReason').value = '';
+    document.getElementById('historicalKpiNote').value = correction ? (row.assessment_note || '') : '';
+    document.getElementById('historicalKpiImpact').value = correction ? row.impact_score : 0;
+    document.getElementById('historicalKpiEffort').value = correction ? row.effort_score : 0;
+    document.getElementById('historicalKpiSustainability').value = correction ? row.sustainability_score : 0;
+    const oldShares = new Map((row.members || []).map(m => [Number(m.user_id), Number(m.contribution_percent || 0)]));
+    const members = row.members;
+    document.getElementById('historicalKpiMembers').innerHTML = (members || []).map(person => {
+      const id = Number(person.user_id);
+      const share = correction ? oldShares.get(id) : (Number(person.is_submitter) ? 100 : 0);
+      return `<div class="approval-kpi-member-row"><div><b>${escapeHtml(person.full_name)}</b><small>${escapeHtml(person.employee_id || (Number(person.is_submitter) ? 'Pengusul' : 'Kontributor'))}</small></div>
+      <label><span>Kontribusi (%)</span><input class="historical-kpi-share" data-user-id="${id}" type="number" min="0" max="100" step="0.01" value="${Number(share || 0).toFixed(2)}"></label></div>`;
+    }).join('') || '<p class="muted">Anggota SS tidak ditemukan.</p>';
+    document.getElementById('historicalKpiMessage').textContent = '';
+    document.getElementById('saveHistoricalKpi').textContent = correction ? 'Simpan Koreksi' : 'Kunci Penilaian';
+    updateHistoricalKpiTotal();
+    modal.hidden = false;
+  }
+
+  async function saveHistoricalKpiAssessment() {
+    if (!historicalKpiSelected) return;
+    const { row, correction } = historicalKpiSelected;
+    const impact = Number(document.getElementById('historicalKpiImpact').value);
+    const effort = Number(document.getElementById('historicalKpiEffort').value);
+    const sustainability = Number(document.getElementById('historicalKpiSustainability').value);
+    if (![impact,effort,sustainability].every(Number.isFinite) || impact<0 || impact>5 || effort<0 || effort>3 || sustainability<0 || sustainability>2 || impact+effort+sustainability<=0) {
+      document.getElementById('historicalKpiMessage').textContent = 'Periksa kembali nilai setiap aspek (maksimum 5, 3, dan 2; total harus lebih dari 0).'; return;
+    }
+    const members=[...document.querySelectorAll('.historical-kpi-share')].map(input=>({user_id:Number(input.dataset.userId),contribution_percent:Number(input.value)}));
+    const sum=members.reduce((a,b)=>a+b.contribution_percent,0);
+    if(!members.length || members.some(x=>!Number.isFinite(x.contribution_percent)||x.contribution_percent<0||x.contribution_percent>100) || Math.abs(sum-100)>0.001) {
+      document.getElementById('historicalKpiMessage').textContent='Persentase kontribusi seluruh anggota harus tepat 100%.'; return;
+    }
+    const reason=document.getElementById('historicalKpiReason').value.trim();
+    if(correction && reason.length<10) { document.getElementById('historicalKpiMessage').textContent='Alasan koreksi minimal 10 karakter.'; return; }
+    const payload={assessment:{impact_score:impact,effort_score:effort,sustainability_score:sustainability,assessment_note:document.getElementById('historicalKpiNote').value.trim(),members}};
+    const button=document.getElementById('saveHistoricalKpi'); button.disabled=true;
+    try {
+      const path=correction ? `/approvals/${row.submission_id}/assessment-correction` : `/approvals/${row.submission_id}/historical-assessment`;
+      if(correction) payload.reason=reason;
+      const result=await apiRequest(path,authToken,{method:'POST',body:JSON.stringify(payload)});
+      document.getElementById('historicalKpiModal').hidden=true;
+      alert(result.message || 'Penilaian tersimpan.');
+      await loadHistoricalKpiPanels();
+    } catch(error) { document.getElementById('historicalKpiMessage').textContent=error.message; }
+    finally { button.disabled=false; }
   }
 
   const APPROVAL_LEVELS = [['LEADER', 'KaSie'], ['SUPERVISOR', 'Supervisor'], ['MANAGER', 'Manager']];
@@ -1088,6 +1287,9 @@
     const row = approvalRows.find(x => Number(x.submission_id) === Number(submissionId) && x.can_decide);
     if (!row) return;
     activeApprovalId = submissionId;
+    activeApprovalLevel = row.approval_level;
+    activeRequiresWeightedKpi = Boolean(row.requires_weighted_kpi);
+    document.getElementById('approvalKpiAssessment').hidden = !(activeApprovalLevel === 'SUPERVISOR' && activeRequiresWeightedKpi);
     document.getElementById('approvalDecisionTitle').textContent = `${row.approval_label} · ${row.ss_number}`;
     document.getElementById('approvalDecisionSubtitle').textContent = `${row.title} · ${row.submitter_name}`;
     document.getElementById('approvalDecisionNote').value = '';
@@ -1121,6 +1323,36 @@
       ]);
       const item = baseResult.data || {};
       const detail = detailResult.data || {};
+      if (activeApprovalLevel === 'SUPERVISOR' && activeRequiresWeightedKpi) {
+        const participants = new Map();
+        if (item.submitted_by != null) {
+          participants.set(Number(item.submitted_by), { id: Number(item.submitted_by), name: item.submitter_name || 'Pengusul', employeeId: '', isSubmitter: true });
+        }
+        (item.contributors || []).forEach(person => {
+          const id = Number(person.id);
+          if (!Number.isFinite(id)) return;
+          const existing = participants.get(id) || { id, name: person.full_name || 'Karyawan', employeeId: person.employee_id || '', isSubmitter: false };
+          if (person.is_submitter) existing.isSubmitter = true;
+          if (!existing.employeeId) existing.employeeId = person.employee_id || '';
+          if (existing.name === 'Pengusul') existing.name = person.full_name || existing.name;
+          participants.set(id, existing);
+        });
+        const members = [...participants.values()].sort((a, b) =>
+          Number(b.isSubmitter) - Number(a.isSubmitter) || a.name.localeCompare(b.name)
+        );
+        document.getElementById('approvalKpiMembers').innerHTML = members.map(person => {
+          return '<div class="approval-kpi-member-row"><div><b>' + escapeHtml(person.name) +
+            '</b><small>' + escapeHtml(person.employeeId || (person.isSubmitter ? 'Pengusul' : 'Kontributor')) +
+            (person.isSubmitter ? ' · Pengusul' : '') +
+            '</small></div><label><span>Kontribusi (%)</span><input class="approval-kpi-share" data-user-id="' +
+            person.id + '" type="number" min="0" max="100" step="0.01" value="0.00"></label></div>';
+        }).join('') || '<p class="muted">Data anggota SS tidak ditemukan.</p>';
+        document.getElementById('approvalKpiImpact').value = '0';
+        document.getElementById('approvalKpiEffort').value = '0';
+        document.getElementById('approvalKpiSustainability').value = '0';
+        document.getElementById('approvalKpiNote').value = '';
+        updateApprovalKpiTotal();
+      }
       const fields = [
         ['Pengaju', item.submitter_name], ['Departemen', item.department_name],
         ['Kategori', item.category_name], ['Lokasi / Mesin', detail.location_machine],
@@ -1167,6 +1399,42 @@
     }
   }
 
+  function updateApprovalKpiTotal() {
+    const impact = Number(document.getElementById('approvalKpiImpact')?.value || 0);
+    const effort = Number(document.getElementById('approvalKpiEffort')?.value || 0);
+    const sustainability = Number(document.getElementById('approvalKpiSustainability')?.value || 0);
+    const total = impact + effort + sustainability;
+    document.getElementById('approvalKpiTotal').textContent = total.toFixed(2).replace('.', ',') + ' / 10 poin';
+  }
+
+  function collectApprovalAssessment() {
+    const impact = Number(document.getElementById('approvalKpiImpact').value);
+    const effort = Number(document.getElementById('approvalKpiEffort').value);
+    const sustainability = Number(document.getElementById('approvalKpiSustainability').value);
+    if (!Number.isFinite(impact) || impact < 0 || impact > 5 ||
+        !Number.isFinite(effort) || effort < 0 || effort > 3 ||
+        !Number.isFinite(sustainability) || sustainability < 0 || sustainability > 2) {
+      throw new Error('Nilai aspek harus sesuai batas maksimum masing-masing.');
+    }
+    if (impact + effort + sustainability <= 0) throw new Error('Total nilai SS harus lebih dari 0.');
+    const members = [...document.querySelectorAll('.approval-kpi-share')].map(input => ({
+      user_id: Number(input.dataset.userId),
+      contribution_percent: Number(input.value)
+    }));
+    if (!members.length || members.some(x => !Number.isFinite(x.contribution_percent) || x.contribution_percent < 0 || x.contribution_percent > 100)) {
+      throw new Error('Persentase kontribusi anggota tidak valid.');
+    }
+    const sum = members.reduce((total, x) => total + x.contribution_percent, 0);
+    if (Math.abs(sum - 100) > 0.001) throw new Error('Total kontribusi saat ini ' + sum.toFixed(2) + '%. Harus tepat 100%.');
+    return {
+      impact_score: impact,
+      effort_score: effort,
+      sustainability_score: sustainability,
+      assessment_note: document.getElementById('approvalKpiNote').value.trim(),
+      members
+    };
+  }
+
   async function submitApprovalDecision(decision) {
     if (!activeApprovalId) return;
     const note = document.getElementById('approvalDecisionNote').value.trim();
@@ -1174,10 +1442,19 @@
       document.getElementById('approvalDecisionMessage').textContent = 'Catatan wajib diisi untuk revisi atau penolakan.';
       return;
     }
+    let assessment = null;
+    if (decision === 'APPROVED' && activeApprovalLevel === 'SUPERVISOR' && activeRequiresWeightedKpi) {
+      try {
+        assessment = collectApprovalAssessment();
+      } catch (error) {
+        document.getElementById('approvalDecisionMessage').textContent = error.message;
+        return;
+      }
+    }
     document.querySelectorAll('.approval-decision-action').forEach(b => b.disabled = true);
     try {
       const result = await apiRequest(`/approvals/${activeApprovalId}/decision`, authToken, {
-        method: 'POST', body: JSON.stringify({ decision, note })
+        method: 'POST', body: JSON.stringify({ decision, note, ...(assessment ? { assessment } : {}) })
       });
       document.getElementById('approvalDecisionModal').hidden = true;
       alert(result.message || 'Keputusan tersimpan.');
@@ -1383,8 +1660,10 @@
 
     const employeeNav = document.querySelector('[data-page="employees"]');
     const departmentNav = document.querySelector('[data-page="departments"]');
+    const workflowNav = document.querySelector('[data-page="workflow"]');
     if (employeeNav) employeeNav.hidden = user.role !== 'ADMIN';
     if (departmentNav) departmentNav.hidden = user.role !== 'ADMIN';
+    if (workflowNav) workflowNav.hidden = user.role !== 'ADMIN';
 
     setView('dashboard');
     openPage('dashboard');
@@ -1453,6 +1732,8 @@
   });
 
 
+  document.getElementById('saveWorkflowModeButton')?.addEventListener('click', saveWorkflowSettings);
+
   departmentEl('addDepartmentButton').addEventListener('click', () => openDepartmentModal());
   departmentEl('closeDepartmentModal').addEventListener('click', closeDepartmentModal);
   departmentEl('cancelDepartmentButton').addEventListener('click', closeDepartmentModal);
@@ -1493,6 +1774,22 @@
     const button = event.target.closest('[data-approval]');
     if (button) openApprovalDecision(Number(button.dataset.approval));
   });
+  document.getElementById('approvalKpiAssessment')?.addEventListener('input', updateApprovalKpiTotal);
+  document.getElementById('historicalKpiPanel')?.addEventListener('click', event => {
+    const button=event.target.closest('[data-historical-kpi]');
+    if(!button) return;
+    const row=historicalKpiPendingRows.find(x=>Number(x.submission_id)===Number(button.dataset.historicalKpi));
+    if(row) openHistoricalKpiModal(row,false);
+  });
+  document.getElementById('historicalKpiHistoryPanel')?.addEventListener('click', event => {
+    const button=event.target.closest('[data-correct-kpi]');
+    if(!button) return;
+    const row=historicalKpiHistoryRows.find(x=>Number(x.submission_id)===Number(button.dataset.correctKpi) && x.is_latest);
+    if(row) openHistoricalKpiModal(row,true);
+  });
+  document.getElementById('historicalKpiModal')?.addEventListener('input', updateHistoricalKpiTotal);
+  document.getElementById('saveHistoricalKpi')?.addEventListener('click', saveHistoricalKpiAssessment);
+  ['closeHistoricalKpiModal','cancelHistoricalKpi'].forEach(id=>document.getElementById(id)?.addEventListener('click',()=>{document.getElementById('historicalKpiModal').hidden=true;}));
   document.querySelectorAll('.approval-decision-action').forEach(button => {
     button.addEventListener('click', () => submitApprovalDecision(button.dataset.decision));
   });
