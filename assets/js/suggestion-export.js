@@ -9,7 +9,7 @@
   const parseDate = v => { if (!v) return null; const d = new Date(String(v).replace(' ', 'T')); return isNaN(d) ? null : d; };
   const fmtDate = v => { const d = parseDate(v); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : (v ? esc(v) : '—'); };
   const fmtShort = v => { const d = parseDate(v); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }) : (v ? esc(v) : '—'); };
-  const STATUS = { DRAFT: 'Draft', APPROVED: 'Disetujui', REJECTED: 'Ditolak', REVISION_REQUESTED: 'Perlu Revisi', WAITING_KASIE: 'Menunggu KaSie', WAITING_SUPERVISOR: 'Menunggu Supervisor', WAITING_MANAGER: 'Menunggu Manager' };
+  const STATUS = { DRAFT: 'Draft', APPROVED: 'Disetujui', APPROVED_FINAL: 'Disetujui Final', REJECTED: 'Ditolak', REVISION_REQUESTED: 'Perlu Revisi', WAITING_KASIE: 'Menunggu KaSie', WAITING_SUPERVISOR: 'Menunggu Supervisor', WAITING_MANAGER: 'Menunggu Manager' };
   const statusLabel = s => STATUS[s] || String(s || '—').toLowerCase().replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
   const DECISION = { APPROVED: 'DISETUJUI', REVISION: 'REVISI', REJECTED: 'DITOLAK', PENDING: 'MENUNGGU', WAITING: 'BELUM GILIRAN', SKIPPED: 'TIDAK DIPERLUKAN' };
   const LEVELS = [['LEADER', 'KaSie'], ['SUPERVISOR', 'Supervisor'], ['MANAGER', 'Manager']];
@@ -79,7 +79,8 @@
       ? `<img class="logo" src="${esc(logoSrc)}" alt="${esc(COMPANY.name)}">`
       : `<div class="company">${esc(COMPANY.name)}</div>`;
     const cube = `<img class="cube" src="${esc(cubeSrc)}" alt="">`;
-    const approved = s.status === 'APPROVED';
+    const normalizedStatus = String(s.status || '').trim().toUpperCase();
+    const approved = normalizedStatus === 'APPROVED' || normalizedStatus === 'APPROVED_FINAL';
     const now = new Date();
     return `<!doctype html><html lang="id"><head><meta charset="utf-8">
 <title>${esc(s.ss_number || 'DSS')} - ${esc(s.title || 'Suggestion')}</title>
@@ -117,7 +118,7 @@ td.sig.skip{background:#f6f7f8;color:#666}
 .foot{margin-top:4mm;font-size:7.5pt;color:#666;border-top:.6pt solid #999;padding-top:1.5mm}
 @media screen{body{background:#e9edf1;padding:12mm 0}.page{width:210mm;margin:0 auto;background:#fff;padding:14mm;box-shadow:0 8px 30px #0003}.wm{display:none}}
 </style></head><body>
-${approved ? '' : `<div class="wm">${s.status === 'DRAFT' ? 'DRAFT' : 'BELUM DISETUJUI'}</div>`}
+${approved ? '' : `<div class="wm">${normalizedStatus === 'DRAFT' ? 'DRAFT' : 'BELUM DISETUJUI'}</div>`}
 <div class="page">
 <table class="hdr"><tr>
   <td class="c1"><div class="brand">${logoSrc ? '' : cube}<div>${logo}<div class="unit">${esc(COMPANY.unit)} · Digital System Suggestion</div></div></div></td>
