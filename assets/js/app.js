@@ -1618,7 +1618,7 @@
     const original = button.textContent;
     button.disabled = true; button.textContent = 'Menyiapkan...';
     try {
-      const response = await fetch(`${apiBase}/reports/suggestions.${format}?${params}`, {
+      const response = await fetch(`${apiBase}/reports/kpi.${format}?${params}`, {
         headers: { Authorization: 'Bearer ' + authToken }
       });
       if (!response.ok) {
@@ -1629,9 +1629,9 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = format === 'xlsx' ? 'DSS-Rekap-Suggestion.xlsx' : 'DSS-Rekap-Suggestion.pdf';
+      link.download = format === 'xlsx' ? 'DSS-Rekap-KPI.xlsx' : 'DSS-Rekap-KPI.pdf';
       document.body.appendChild(link); link.click(); link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       alert(error.message);
     } finally {
