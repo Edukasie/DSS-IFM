@@ -44,6 +44,7 @@
     try {
       const history = await app.apiRequest(`/approvals/${id}/history`, token);
       if (history && history.success === true && Array.isArray(history.data)) {
+        if (history.submitter_role) s.submitter_role = history.submitter_role;
         approvalHistory = history.data;
         historyAvailable = history.data.some(item =>
           ['LEADER', 'SUPERVISOR', 'MANAGER'].includes(String(item.approval_level || item.level || '').toUpperCase())
