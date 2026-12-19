@@ -9,7 +9,7 @@
   const parseDate = v => { if (!v) return null; const d = new Date(String(v).replace(' ', 'T')); return isNaN(d) ? null : d; };
   const fmtDate = v => { const d = parseDate(v); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : (v ? esc(v) : '—'); };
   const fmtShort = v => { const d = parseDate(v); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' }) : (v ? esc(v) : '—'); };
-  const STATUS = { DRAFT: 'Draft', APPROVED: 'Disetujui', REJECTED: 'Ditolak', REVISION_REQUESTED: 'Perlu Revisi', WAITING_KASIE: 'Menunggu KaSie', WAITING_SUPERVISOR: 'Menunggu Supervisor', WAITING_MANAGER: 'Menunggu Manager' };
+  const STATUS = { DRAFT: 'Draft', APPROVED: 'Disetujui', APPROVED_FINAL: 'Disetujui Final', REJECTED: 'Ditolak', REVISION_REQUESTED: 'Perlu Revisi', WAITING_KASIE: 'Menunggu KaSie', WAITING_SUPERVISOR: 'Menunggu Supervisor', WAITING_MANAGER: 'Menunggu Manager' };
   const statusLabel = s => STATUS[s] || String(s || '—').toLowerCase().replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
   const DECISION = { APPROVED: 'DISETUJUI', REVISION: 'REVISI', REJECTED: 'DITOLAK', PENDING: 'MENUNGGU', WAITING: 'BELUM GILIRAN', SKIPPED: 'TIDAK DIPERLUKAN' };
   const LEVELS = [['LEADER', 'KaSie'], ['SUPERVISOR', 'Supervisor'], ['MANAGER', 'Manager']];
@@ -39,23 +39,48 @@
         stages = (rows[0] && rows[0].stages) || rows;
       } catch (e) { stages = []; }
     }
+    let approvalHistory = [];
+    let historyAvailable = false;
+    try {
+      const history = await app.apiRequest(`/approvals/${id}/history`, token);
+      if (history && history.success === true && Array.isArray(history.data)) {
+        approvalHistory = history.data;
+        historyAvailable = true;
+      }
+    } catch (e) {
+      // Tanpa riwayat lengkap, jangan menyimpulkan tahap approval dilewati.
+    }
     const embed = async path => { try { const r = await fetch(abs(path)); return r.ok ? await toDataUrl(await r.blob()) : ''; } catch (e) { return ''; } };
     const cube = await embed('assets/icons/dss-icon@2x.png');
     const logo = COMPANY.logo ? await embed(COMPANY.logo) : '';
-    return { s, d, photos, others, stages: stages || [], cube, logo };
+    const historyStages = new Map();
+    for (const item of approvalHistory) {
+      const level = String(item.approval_level || item.level || '').toUpperCase();
+      if (!level) continue;
+      historyStages.set(level, {
+        level,
+        decision: item.decision,
+        decided_by_name: item.reviewer_name || '',
+        decided_at: item.decided_at || '',
+        note: item.note || ''
+      });
+    }
+    const effectiveStages = historyAvailable ? Array.from(historyStages.values()) : (stages || []);
+    return { s, d, photos, others, stages: effectiveStages, historyAvailable, cube, logo };
   }
 
-  function stageCell(level, label, s, stages) {
+  function stageCell(level, label, s, stages, historyAvailable) {
     const st = stages.find(x => (x.level || x.approval_level) === level) || {};
     let decision = String(st.decision || '').toUpperCase();
     if (level === 'LEADER' && (decision === 'SKIPPED' || s.submitter_role === 'LEADER' || st.skip_leader)) decision = 'SKIPPED';
+    if (level === 'MANAGER' && historyAvailable && !stages.some(x => (x.level || x.approval_level) === 'MANAGER')) decision = 'SKIPPED';
     const who = st.decided_by_name || st.approver_name || '';
     const at = st.decided_at || st.approved_at || st.updated_at || '';
     const poolNames = (st.approvers || []).map(a => (a && a.full_name) || a).filter(Boolean);
     const skipped = decision === 'SKIPPED';
     return `<td class="sig ${skipped ? 'skip' : ''}"><div class="sig-role">${esc(label)}</div>
       <div class="sig-state">${esc(DECISION[decision] || (decision ? decision : 'BELUM DIPROSES'))}</div>
-      <div class="sig-space">${skipped ? 'Pengusul adalah KaSie' : ''}</div>
+      <div class="sig-space">${skipped ? (level === 'LEADER' ? 'Pengusul adalah KaSie' : 'Tahap tidak dibuat') : ''}</div>
       <div class="sig-name">${skipped ? '&nbsp;' : esc(who) || '&nbsp;'}</div>
       <div class="sig-meta">Tanggal: ${at && !skipped ? fmtDate(at) : '………………'}</div>
       ${!who && !skipped && poolNames.length ? `<div class="sig-pool">Approver: ${esc(poolNames.join(', '))}</div>` : ''}
@@ -63,7 +88,7 @@
   }
 
   function buildHtml(data, user) {
-    const { s, d, photos, others, stages } = data;
+    const { s, d, photos, others, stages, historyAvailable } = data;
     const cubeSrc = data.cube || abs('assets/icons/dss-icon@2x.png');
     const logoSrc = data.logo || (COMPANY.logo ? abs(COMPANY.logo) : '');
     const contributors = (s.contributors || []).map(x => esc(x.full_name)).filter(Boolean).join(', ') || '—';
@@ -79,7 +104,7 @@
       ? `<img class="logo" src="${esc(logoSrc)}" alt="${esc(COMPANY.name)}">`
       : `<div class="company">${esc(COMPANY.name)}</div>`;
     const cube = `<img class="cube" src="${esc(cubeSrc)}" alt="">`;
-    const approved = s.status === 'APPROVED';
+    const approved = ['APPROVED', 'APPROVED_FINAL'].includes(String(s.status || '').toUpperCase());
     const now = new Date();
     return `<!doctype html><html lang="id"><head><meta charset="utf-8">
 <title>${esc(s.ss_number || 'DSS')} - ${esc(s.title || 'Suggestion')}</title>
@@ -168,10 +193,10 @@ ${others.length ? `<div style="font-size:8pt;margin-top:1.5mm">Lampiran lain: ${
 <h2 class="sec">G. Persetujuan</h2>
 <table class="sign"><tr>
   <td class="sig"><div class="sig-role">Pengusul</div><div class="sig-state">DIAJUKAN</div><div class="sig-space"></div><div class="sig-name">${esc(s.submitter_name || '')}</div><div class="sig-meta">Tanggal: ${fmtDate(s.submitted_at || s.created_at)}</div></td>
-  ${LEVELS.map(([lv, label]) => stageCell(lv, label, s, stages)).join('')}
+  ${LEVELS.map(([lv, label]) => stageCell(lv, label, s, stages, historyAvailable)).join('')}
 </tr></table>
 </div>
-<div class="foot">Dokumen dihasilkan oleh sistem DSS pada ${now.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })} ${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}${user ? ' oleh ' + esc(user.full_name || user.username || '') : ''}. ${approved ? '' : 'Dokumen ini belum berstatus Disetujui.'}</div>
+<div class="foot">Dokumen dihasilkan oleh sistem DSS pada ${now.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })} ${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}${user ? ' oleh ' + esc(user.full_name || user.username || '') : ''}. ${approved ? '' : 'Dokumen ini belum berstatus Disetujui.'}<br><b>DSS · DOKUMEN RESMI</b> — Sumber: <a href="https://edukasie.github.io/DSS-IFM/">https://edukasie.github.io/DSS-IFM/</a></div>
 </div></body></html>`;
   }
 
