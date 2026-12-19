@@ -45,7 +45,9 @@
       const history = await app.apiRequest(`/approvals/${id}/history`, token);
       if (history && history.success === true && Array.isArray(history.data)) {
         approvalHistory = history.data;
-        historyAvailable = true;
+        historyAvailable = history.data.some(item =>
+          ['LEADER', 'SUPERVISOR', 'MANAGER'].includes(String(item.approval_level || item.level || '').toUpperCase())
+        );
       }
     } catch (e) {
       // Tanpa riwayat lengkap, jangan menyimpulkan tahap approval dilewati.
